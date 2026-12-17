@@ -53,20 +53,17 @@ test("never lists the target pipeline or a duplicate stage as an inactivity sour
   assert.equal(new Set(SOURCE_PIPELINE_IDS).size, SOURCE_PIPELINE_IDS.length);
   const stageKeys = ALLOWED_INACTIVITY_SOURCE_STAGES.map(({ pipelineId, statusId }) => `${pipelineId}:${statusId}`);
   assert.equal(new Set(stageKeys).size, stageKeys.length);
-  assert.equal(ALLOWED_INACTIVITY_SOURCE_STAGES.length, SOURCE_PIPELINE_IDS.length * 2);
+  assert.equal(ALLOWED_INACTIVITY_SOURCE_STAGES.length, SOURCE_PIPELINE_IDS.length);
 });
 
-test("defines the business priority as taken-in-work then qualified in every source pipeline", () => {
-  assert.equal(INACTIVITY_STAGE_PRIORITY_GROUPS.length, 2);
-  const [takenGroup, qualifiedGroup] = INACTIVITY_STAGE_PRIORITY_GROUPS;
-  for (const [group, stageKey] of [[takenGroup, "takenInWork"], [qualifiedGroup, "qualified"]]) {
-    assert.deepEqual(
-      group.map(({ pipelineId, statusId }) => [pipelineId, statusId]),
-      INACTIVITY_SOURCE_PIPELINES.map((pipeline) => [pipeline.pipelineId, pipeline[stageKey]]),
-    );
-  }
+test("moves only the taken-in-work stage of every source pipeline", () => {
+  assert.equal(INACTIVITY_STAGE_PRIORITY_GROUPS.length, 1);
+  const [takenGroup] = INACTIVITY_STAGE_PRIORITY_GROUPS;
+  assert.deepEqual(
+    takenGroup.map(({ pipelineId, statusId }) => [pipelineId, statusId]),
+    INACTIVITY_SOURCE_PIPELINES.map((pipeline) => [pipeline.pipelineId, pipeline.takenInWork]),
+  );
   assert.deepEqual(takenGroup[0], { pipelineId: 6909890, statusId: 58160718 });
-  assert.deepEqual(qualifiedGroup[0], { pipelineId: 6909890, statusId: 58160726 });
 
   const stageKey = ({ pipelineId, statusId }) => `${pipelineId}:${statusId}`;
   assert.deepEqual(
@@ -74,7 +71,8 @@ test("defines the business priority as taken-in-work then qualified in every sou
     ALLOWED_INACTIVITY_SOURCE_STAGES.map(stageKey).sort(),
   );
   assert.equal(inactivityStagePriority(6909890, 58160718), 0);
-  assert.equal(inactivityStagePriority(9055778, 72917586), 1);
+  assert.equal(inactivityStagePriority(9055778, 72917582), 0);
+  assert.equal(inactivityStagePriority(9055778, 72917586), null, "qualified has no priority: it is not moved");
   assert.equal(inactivityStagePriority(6909890, 58160902), null, "OZHOP has no priority: it is not moved");
 });
 
@@ -88,11 +86,11 @@ test("treats exactly 72 elapsed calendar hours as due but never earlier", () => 
   assert.equal(isDue(oneMillisecondEarly, now), false);
 });
 
-test("allows inactivity watches only from taken and qualified stages of every source pipeline", () => {
+test("allows inactivity watches only from the taken-in-work stage of every source pipeline", () => {
   for (const pipeline of INACTIVITY_SOURCE_PIPELINES) {
-    for (const statusId of [pipeline.takenInWork, pipeline.qualified]) {
-      assert.equal(isAllowedInactivitySourceStage(pipeline.pipelineId, statusId), true);
-    }
+    assert.equal(isAllowedInactivitySourceStage(pipeline.pipelineId, pipeline.takenInWork), true);
+    // Qualified left the rollout on 2026-12-17.
+    assert.equal(isAllowedInactivitySourceStage(pipeline.pipelineId, pipeline.qualified), false, `${pipeline.name} qualified`);
   }
   // OZHOP left the rollout on 2026-10-30 in every source pipeline.
   for (const [pipelineId, ozhop] of [[6909890, 58160902], [9055778, 72919958], [9888398, 78631754], [11071910, 86963494]]) {
@@ -148,8 +146,9 @@ test("recognizes only the complete approved direct-lead webhook action list", ()
 test("never accepts contact events as direct lead activity", () => {
   assert.equal(isDirectLeadActivity({ action: "update_lead", entityType: "contacts", leadId: 100, pipelineId: 9055778 }), false);
   assert.equal(isDirectLeadActivity({ action: "add_task", entityType: "contacts", leadId: 100, pipelineId: 9055778 }), false);
-  assert.equal(isDirectLeadActivity({ action: "add_task", entityType: "leads", leadId: 100, pipelineId: 9055778, statusId: 72917586 }), true);
-  assert.equal(isDirectLeadActivity({ action: "note_lead", entityType: "leads", leadId: 100, pipelineId: 9055778, statusId: 72917586 }), true);
+  assert.equal(isDirectLeadActivity({ action: "add_task", entityType: "leads", leadId: 100, pipelineId: 9055778, statusId: 72917582 }), true);
+  assert.equal(isDirectLeadActivity({ action: "note_lead", entityType: "leads", leadId: 100, pipelineId: 9055778, statusId: 72917582 }), true);
+  assert.equal(isDirectLeadActivity({ action: "note_lead", entityType: "leads", leadId: 100, pipelineId: 9055778, statusId: 72917586 }), false);
   assert.equal(isDirectLeadActivity({ action: "unknown", entityType: "leads", leadId: 100 }), false);
 });
 

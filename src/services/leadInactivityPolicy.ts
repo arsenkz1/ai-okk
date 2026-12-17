@@ -12,10 +12,11 @@ export interface InactivitySourcePipeline {
 }
 
 /**
- * Every amoCRM pipeline whose "взято в работу" and "квалифицирован" stages
- * take part in the inactivity rollout. This table is the single source for the
- * webhook filter, the worker's priority scan, the move guard, both sweeps and
- * the production baseline enumeration; adding a pipeline here extends them all.
+ * Every amoCRM pipeline in the inactivity rollout, with its two working
+ * stages. This table is the single source for the webhook filter, the
+ * worker's priority scan, the move guard, both sweeps and the production
+ * baseline enumeration; adding a pipeline here extends them all. Which of the
+ * two stages actually move is set by INACTIVITY_STAGE_PRIORITY_ORDER below.
  *
  * "ОЖОП" was removed from the rollout on 2026-10-30: those deals stay put.
  * The AI pipeline (10734414) is deliberately not tracked.
@@ -28,12 +29,13 @@ export const INACTIVITY_SOURCE_PIPELINES: readonly InactivitySourcePipeline[] = 
 ].map((pipeline) => Object.freeze(pipeline)));
 
 /**
- * Business ordering for due inactivity movements: taken-in-work first, then
- * qualified. The order inside one group is deliberately not a pipeline
- * priority; persisted dueAt/leadId ordering breaks ties after the worker has
- * selected the business stage group.
+ * The stages that move, in business order. Since 2026-12-17 only
+ * "взято в работу" moves; "квалифицирован" deals stay put. Its IDs remain in
+ * the table above, so returning it means adding "qualified" here again. The
+ * order inside one group is deliberately not a pipeline priority; persisted
+ * dueAt/leadId ordering breaks ties.
  */
-const INACTIVITY_STAGE_PRIORITY_ORDER = Object.freeze(["takenInWork", "qualified"] as const);
+const INACTIVITY_STAGE_PRIORITY_ORDER: readonly ("takenInWork" | "qualified")[] = Object.freeze(["takenInWork"]);
 
 export const SOURCE_PIPELINE_IDS: readonly number[] = Object.freeze(
   INACTIVITY_SOURCE_PIPELINES.map(({ pipelineId }) => pipelineId),

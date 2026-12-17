@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { createLeadInactivityWorker } = require("../dist/workers/leadInactivityWorker");
 const { INACTIVITY_STAGE_PRIORITY_GROUPS } = require("../dist/services/leadInactivityPolicy");
 
-const [TAKEN_IN_WORK_STAGES, QUALIFIED_STAGES] = INACTIVITY_STAGE_PRIORITY_GROUPS;
+const [TAKEN_IN_WORK_STAGES] = INACTIVITY_STAGE_PRIORITY_GROUPS;
 const NOW = new Date("2026-07-19T12:00:00.000Z");
 
 function watch(leadId = 100, overrides = {}) {
@@ -15,7 +15,7 @@ function watch(leadId = 100, overrides = {}) {
     lastActivityReceivedAt: new Date("2026-07-16T12:00:01.000Z"),
     dueAt: NOW,
     pipelineId: 9055778,
-    statusId: 72917586,
+    statusId: 72917582,
     cycle: 1,
     state: "leased",
     leaseToken: `lease-${leadId}`,
@@ -30,7 +30,7 @@ function lead(leadId = 100, overrides = {}) {
     createdAt: new Date("2026-07-16T10:00:00.000Z"),
     updatedAt: new Date("2026-07-16T12:00:00.000Z"),
     pipelineId: 9055778,
-    statusId: 72917586,
+    statusId: 72917582,
     responsibleUserId: 77,
     name: "Due lead",
     ...overrides,
@@ -167,7 +167,7 @@ test("claims one due watch, reserves a durable testing slot, and records a confi
   assert.deepEqual(result, { scanned: 1, claimed: 1, moved: 1, deferred: 0, uncertain: 0, failed: 0 });
   assert.equal(calls.releaseLeases, 1);
   assert.equal(calls.ensureSlots, 1);
-  assert.deepEqual(calls.audit, [{ id: "audit-100", leadId: 100, cycle: 1, sourcePipelineId: 9055778, sourceStatusId: 72917586, targetPipelineId: 9055770, targetStatusId: 72917546, eventCutoffAt: new Date("2026-07-16T12:00:00.000Z") }]);
+  assert.deepEqual(calls.audit, [{ id: "audit-100", leadId: 100, cycle: 1, sourcePipelineId: 9055778, sourceStatusId: 72917582, targetPipelineId: 9055770, targetStatusId: 72917546, eventCutoffAt: new Date("2026-07-16T12:00:00.000Z") }]);
   assert.deepEqual(calls.confirm, [{ slotNumber: 1, auditId: "audit-100" }]);
   assert.deepEqual(calls.finish, [{ leadId: 100, state: "moved", reason: null }]);
   assert.deepEqual(calls.completeAudit, [{ auditId: "audit-100", outcome: { kind: "confirmed", slotNumber: 1 } }]);
@@ -309,14 +309,15 @@ test("marks an existing watch outside scope when the fresh amoCRM lead leaves th
   assert.deepEqual(calls.completeAudit, [{ auditId: "audit-100", outcome: { kind: "skipped", slotNumber: null } }]);
 });
 
-test("prioritizes taken-in-work, then qualified, even when qualified stages are older; never touches OZHOP", async () => {
+test("moves only taken-in-work watches; qualified and OZHOP stay put even when older", async () => {
   const priorityQueries = [];
   const claimed = new Map([
     [101, watch(101, { pipelineId: 6909890, statusId: 58160718, dueAt: new Date("2026-07-19T11:55:00.000Z") })],
     [102, watch(102, { pipelineId: 9055778, statusId: 72917582, dueAt: new Date("2026-07-19T11:50:00.000Z") })],
+    // Qualified left the rollout on 2026-12-17, OZHOP on 2026-10-30: even the
+    // oldest due watches there are never picked.
     [201, watch(201, { pipelineId: 6909890, statusId: 58160726, dueAt: new Date("2026-07-19T11:40:00.000Z") })],
     [202, watch(202, { pipelineId: 9055778, statusId: 72917586, dueAt: new Date("2026-07-19T11:39:00.000Z") })],
-    // OZHOP left the rollout: even the oldest due watch there is never picked.
     [301, watch(301, { pipelineId: 6909890, statusId: 58160902, dueAt: new Date("2026-07-19T11:30:00.000Z") })],
   ]);
   const { store, amo, calls } = fixture({
@@ -344,18 +345,14 @@ test("prioritizes taken-in-work, then qualified, even when qualified stages are 
 
   const result = await worker.runOnce();
 
-  assert.deepEqual(result, { scanned: 4, claimed: 4, moved: 4, deferred: 0, uncertain: 0, failed: 0 });
-  assert.deepEqual(calls.claim, [102, 101, 202, 201]);
-  assert.deepEqual(priorityQueries, [
-    { limit: 50, stagePairs: TAKEN_IN_WORK_STAGES },
-    { limit: 48, stagePairs: QUALIFIED_STAGES },
-  ]);
-  assert.equal(INACTIVITY_STAGE_PRIORITY_GROUPS.length, 2);
+  assert.deepEqual(result, { scanned: 2, claimed: 2, moved: 2, deferred: 0, uncertain: 0, failed: 0 });
+  assert.deepEqual(calls.claim, [102, 101]);
+  assert.deepEqual(priorityQueries, [{ limit: 50, stagePairs: TAKEN_IN_WORK_STAGES }]);
+  assert.equal(INACTIVITY_STAGE_PRIORITY_GROUPS.length, 1);
   assert.deepEqual(TAKEN_IN_WORK_STAGES[0], { pipelineId: 6909890, statusId: 58160718 });
-  assert.deepEqual(QUALIFIED_STAGES[0], { pipelineId: 6909890, statusId: 58160726 });
 });
 
-test("falls through to qualified only when taken-in-work has no due watches", async () => {
+test("with no due taken-in-work watches nothing moves, however many qualified ones are due", async () => {
   const priorityQueries = [];
   const claimed = new Map([
     [201, watch(201, { pipelineId: 6909890, statusId: 58160726 })],
@@ -383,19 +380,19 @@ test("falls through to qualified only when taken-in-work has no due watches", as
 
   const result = await worker.runOnce();
 
-  assert.deepEqual(result, { scanned: 2, claimed: 2, moved: 2, deferred: 0, uncertain: 0, failed: 0 });
-  assert.deepEqual(calls.claim, [201, 202]);
+  assert.deepEqual(result, { scanned: 0, claimed: 0, moved: 0, deferred: 0, uncertain: 0, failed: 0 });
+  assert.deepEqual(calls.claim, []);
+  assert.deepEqual(calls.move, []);
   const statusIdsOf = (stages) => stages.map((stage) => stage.statusId);
   assert.deepEqual(priorityQueries.map(({ limit, stagePairs }) => ({ limit, statusIds: statusIdsOf(stagePairs) })), [
     { limit: 50, statusIds: statusIdsOf(TAKEN_IN_WORK_STAGES) },
-    { limit: 50, statusIds: statusIdsOf(QUALIFIED_STAGES) },
   ]);
 });
 
-test("does not let a second replica move a lower-priority watch while the first is processing a taken-in-work watch", async () => {
+test("does not let a second replica move a later watch while the first is processing an earlier one", async () => {
   const claimed = new Map([
     [301, watch(301, { pipelineId: 6909890, statusId: 58160718, dueAt: new Date("2026-07-19T11:58:00.000Z") })],
-    [101, watch(101, { pipelineId: 6909890, statusId: 58160726, dueAt: new Date("2026-07-19T11:59:00.000Z") })],
+    [101, watch(101, { pipelineId: 9055778, statusId: 72917582, dueAt: new Date("2026-07-19T11:59:00.000Z") })],
   ]);
   const claimedIds = new Set();
   const workerLease = { token: null };
@@ -471,10 +468,10 @@ test("does not let a second replica move a lower-priority watch while the first 
   assert.deepEqual(firstResult, { scanned: 2, claimed: 2, moved: 2, deferred: 0, uncertain: 0, failed: 0 });
 });
 
-test("does not claim a preselected lower-priority watch after a replacement owner takes the expired run lease", async () => {
+test("does not claim a preselected later watch after a replacement owner takes the expired run lease", async () => {
   const claimed = new Map([
     [301, watch(301, { pipelineId: 6909890, statusId: 58160718 })],
-    [101, watch(101, { pipelineId: 6909890, statusId: 58160726 })],
+    [101, watch(101, { pipelineId: 9055778, statusId: 72917582 })],
   ]);
   const workerLease = { token: null };
   let markFirstReadStarted;

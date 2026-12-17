@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 // Each pipeline's own "квалифицирован" stage: a sweep now checks the stage, not just the pipeline.
-const QUALIFIED_STATUS_BY_PIPELINE = { 6909890: 58160726, 9055778: 72917586, 9888398: 78631750, 11071910: 86963446 };
+const TAKEN_IN_WORK_STATUS_BY_PIPELINE = { 6909890: 58160718, 9055778: 72917582, 9888398: 78602098, 11071910: 86963442 };
 
 const {
   runNightlyInactivitySweep,
@@ -14,7 +14,7 @@ const {
 
 const now = new Date("2026-09-18T17:00:00.000Z"); // 22:00 Almaty
 const idle = (id, hours, pipelineId = 6909890) => ({
-  id, createdAt: now, updatedAt: new Date(now.getTime() - hours * 3600 * 1000), pipelineId, statusId: QUALIFIED_STATUS_BY_PIPELINE[pipelineId] ?? 58160726, responsibleUserId: 1, name: null,
+  id, createdAt: now, updatedAt: new Date(now.getTime() - hours * 3600 * 1000), pipelineId, statusId: TAKEN_IN_WORK_STATUS_BY_PIPELINE[pipelineId] ?? 58160718, responsibleUserId: 1, name: null,
 });
 const PRODUCTION = { AMOCRM_INACTIVITY_WORKER_ENABLED: "true", TESTING_LEADS_MOVEMENT: "false" };
 

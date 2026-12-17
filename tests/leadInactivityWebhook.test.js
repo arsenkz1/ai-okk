@@ -17,7 +17,7 @@ function freshLead(overrides = {}) {
     createdAt: new Date("2026-07-19T10:00:00.000Z"),
     updatedAt: new Date("2026-07-19T12:00:00.000Z"),
     pipelineId: 9055778,
-    statusId: 72917586,
+    statusId: 72917582,
     responsibleUserId: 77,
     name: "Fresh lead",
     ...overrides,
@@ -45,7 +45,7 @@ test("parses nested amoCRM form payload variants into direct lead activity event
     leads: {
       add: { 0: { id: "100", date: "1784462400" } },
       update: [
-        { id: "101", status_id: "72917586", date: "1784462401" },
+        { id: "101", status_id: "72917582", date: "1784462401" },
         { id: "102", responsible_user_id: "77", date: "1784462402" },
       ],
     },
@@ -73,7 +73,7 @@ test("persists only source-pipeline activity after a fresh amoCRM lead read", as
   });
 
   const result = await processor.process({
-    leads: { update: [{ id: "100", status_id: "72917586", date: "1784462400" }] },
+    leads: { update: [{ id: "100", status_id: "72917582", date: "1784462400" }] },
   });
 
   assert.deepEqual(result, { accepted: 1, ignored: 0, duplicates: 0, requiresFreshRead: 0 });

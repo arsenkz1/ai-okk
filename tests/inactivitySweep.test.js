@@ -11,12 +11,12 @@ const {
 const { INACTIVITY_MS } = require("../dist/services/leadInactivityPolicy");
 
 // Each pipeline's own "квалифицирован" stage: a sweep now checks the stage, not just the pipeline.
-const QUALIFIED_STATUS_BY_PIPELINE = { 6909890: 58160726, 9055778: 72917586, 9888398: 78631750, 11071910: 86963446 };
+const TAKEN_IN_WORK_STATUS_BY_PIPELINE = { 6909890: 58160718, 9055778: 72917582, 9888398: 78602098, 11071910: 86963442 };
 
 const now = new Date("2026-09-16T05:00:00.000Z");
 const h = (hours) => new Date(now.getTime() - hours * 3600 * 1000);
 const lead = (id, updatedAt, pipelineId = 6909890) => ({
-  id, createdAt: h(5000), updatedAt, pipelineId, statusId: QUALIFIED_STATUS_BY_PIPELINE[pipelineId] ?? 58160726, responsibleUserId: 1, name: null,
+  id, createdAt: h(5000), updatedAt, pipelineId, statusId: TAKEN_IN_WORK_STATUS_BY_PIPELINE[pipelineId] ?? 58160718, responsibleUserId: 1, name: null,
 });
 
 test("the sweep uses the worker's own three-day rule, with no upper bound", () => {
@@ -55,7 +55,7 @@ test("counts candidates per source pipeline, biggest first", () => {
   ]);
 });
 
-const candidatesOf = (...ids) => ids.map((leadId) => ({ leadId, pipelineId: 6909890, statusId: 58160726, lastTouchedAt: h(120) }));
+const candidatesOf = (...ids) => ids.map((leadId) => ({ leadId, pipelineId: 6909890, statusId: 58160718, lastTouchedAt: h(120) }));
 const confirmed = { kind: "confirmed", lead: {} };
 
 test("moves every candidate and accounts for each outcome", async () => {
@@ -152,15 +152,15 @@ test("the touch guard trusts the worker's record before asking amoCRM", async ()
   assert.equal(await guard(candidatesOf(3)[0]), true, "no watch, but the history shows a note 5 hours ago");
 });
 
-test("candidates come in stage priority first, longest idle inside a stage, and OZHOP never", () => {
+test("candidates are taken-in-work only, longest idle first; qualified and OZHOP never", () => {
   const at = (id, hours, pipelineId, statusId) => ({ id, createdAt: h(5000), updatedAt: h(hours), pipelineId, statusId, responsibleUserId: 1, name: null });
   const candidates = selectSweepCandidates([
-    at(1, 200, 6909890, 58160726),  // qualified, idle longest
+    at(1, 200, 6909890, 58160726),  // qualified: out of the rollout since 2026-12-17
     at(2, 90, 6909890, 58160718),   // taken in work
     at(3, 150, 9055778, 72917582),  // taken in work, idle longer
     at(4, 300, 6909890, 58160902),  // OZHOP: out of the rollout
   ], now);
-  assert.deepEqual(candidates.map((c) => c.leadId), [3, 2, 1]);
+  assert.deepEqual(candidates.map((c) => c.leadId), [3, 2]);
 });
 
 test("the daily budget is taken only for a lead about to move, settled by outcome, and stops the sweep when spent", async () => {

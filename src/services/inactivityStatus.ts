@@ -7,6 +7,7 @@ import {
   PRODUCTION_BASELINE_COMPLETED_SETTING_KEY,
   TESTING_LEADS_MOVEMENT_LIMIT,
 } from "./leadInactivityStore";
+import { ALLOWED_INACTIVITY_SOURCE_STAGES } from "./leadInactivityPolicy";
 
 /**
  * Why the inactivity worker is or is not moving leads right now.
@@ -67,7 +68,15 @@ export async function loadInactivityStatus(
       },
     }),
     prisma.leadInactivityWatch.groupBy({ by: ["state"], _count: { _all: true } }),
-    prisma.leadInactivityWatch.count({ where: { state: "watching", dueAt: { lte: now } } }),
+    // Only the stages the worker actually picks up: a watch left on a stage
+    // that later left the rollout never moves, so it is not "due".
+    prisma.leadInactivityWatch.count({
+      where: {
+        state: "watching",
+        dueAt: { lte: now },
+        OR: ALLOWED_INACTIVITY_SOURCE_STAGES.map(({ pipelineId, statusId }) => ({ pipelineId, statusId })),
+      },
+    }),
     prisma.leadInactivityMoveAudit.groupBy({
       by: ["outcome"],
       where: { createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },

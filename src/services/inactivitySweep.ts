@@ -36,9 +36,9 @@ export interface SweepCandidate {
 
 /**
  * Leads on an eligible stage idle for at least the window, in the worker's
- * stage priority ("взято в работу" before "квалифицирован"), longest-idle
- * first inside a stage group. With a daily cap the order decides who moves
- * today, so it must be the business order.
+ * stage priority (INACTIVITY_STAGE_PRIORITY_ORDER), longest-idle first inside
+ * a stage group. With a daily cap the order decides who moves today, so it
+ * must be the business order.
  */
 export function selectSweepCandidates(
   leads: readonly AmoInactivityLead[],

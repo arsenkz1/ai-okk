@@ -13,7 +13,7 @@ const {
 
 const now = new Date("2026-09-16T05:00:00.000Z");
 // 5 days idle: inside the 3–7 day sweep band.
-const idle = (id) => ({ id, createdAt: now, updatedAt: new Date(now.getTime() - 120 * 3600 * 1000), pipelineId: 6909890, statusId: 58160726, responsibleUserId: 1, name: null });
+const idle = (id) => ({ id, createdAt: now, updatedAt: new Date(now.getTime() - 120 * 3600 * 1000), pipelineId: 6909890, statusId: 58160718, responsibleUserId: 1, name: null });
 
 function service(overrides = {}) {
   const moved = [];

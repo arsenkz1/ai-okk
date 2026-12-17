@@ -11,7 +11,7 @@ function input(overrides = {}) {
   return {
     leadId: 26062823,
     now,
-    lead: { createdAt: ago(20), updatedAt: ago(8), pipelineId: 6909890, statusId: 58160726 },
+    lead: { createdAt: ago(20), updatedAt: ago(8), pipelineId: 6909890, statusId: 58160718 },
     activationBoundary: boundary,
     watch: null,
     hasBaselineEvent: false,
@@ -29,10 +29,10 @@ test("a lead the worker never heard of is reported as unseen, not as a broken ti
 });
 
 test("a pre-activation lead without a baseline is invisible for good", () => {
-  const d = diagnoseLead(input({ lead: { createdAt: new Date("2026-06-01T00:00:00Z"), updatedAt: ago(8), pipelineId: 6909890, statusId: 58160726 } }));
+  const d = diagnoseLead(input({ lead: { createdAt: new Date("2026-06-01T00:00:00Z"), updatedAt: ago(8), pipelineId: 6909890, statusId: 58160718 } }));
   assert.equal(d.kind, "historical_never_baselined");
   // With a baseline event the same lead is merely unseen.
-  const baselined = diagnoseLead(input({ hasBaselineEvent: true, lead: { createdAt: new Date("2026-06-01T00:00:00Z"), updatedAt: ago(8), pipelineId: 6909890, statusId: 58160726 } }));
+  const baselined = diagnoseLead(input({ hasBaselineEvent: true, lead: { createdAt: new Date("2026-06-01T00:00:00Z"), updatedAt: ago(8), pipelineId: 6909890, statusId: 58160718 } }));
   assert.equal(baselined.kind, "never_seen");
 });
 

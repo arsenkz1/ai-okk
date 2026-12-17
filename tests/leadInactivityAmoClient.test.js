@@ -13,7 +13,7 @@ function lead(overrides = {}) {
     created_at: 1_784_203_200,
     updated_at: 1_784_210_400,
     pipeline_id: 9055778,
-    status_id: 72917586,
+    status_id: 72917582,
     responsible_user_id: 77,
     name: "Fresh lead",
     ...overrides,
@@ -61,7 +61,7 @@ test("reads and normalizes a fresh amoCRM lead with guarded request settings", a
     createdAt: new Date("2026-07-16T12:00:00.000Z"),
     updatedAt: new Date("2026-07-16T14:00:00.000Z"),
     pipelineId: 9055778,
-    statusId: 72917586,
+    statusId: 72917582,
     responsibleUserId: 77,
     name: "Fresh lead",
   });
@@ -252,7 +252,7 @@ test("does not PATCH a source-pipeline lead outside the inactivity-stage whiteli
 });
 
 test("does not PATCH when amoCRM moves a lead outside the whitelist during the PATCH cooldown", async () => {
-  let currentStatusId = 72917586;
+  let currentStatusId = 72917582;
   const requests = [];
   const client = createLeadInactivityAmoClient({
     baseUrl: "https://example.amocrm.ru",
