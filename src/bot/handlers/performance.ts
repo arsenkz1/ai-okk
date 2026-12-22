@@ -17,10 +17,10 @@ import {
   formatInactivityDailyCap,
   formatInactivityMovementSwitch,
   getInactivityMovementSwitch,
-  setInactivityDailyCap,
-  setInactivityDailyLimit,
-  setInactivityMovementPaused,
 } from "../../services/inactivityMovementSwitch";
+import { setPhoenixLimit, switchPhoenix, switchPhoenixCap } from "../../services/phoenixControl";
+import { changePerson } from "../../services/administration";
+import { recordChange, type Actor } from "../../services/adminChanges";
 import {
   buildSweepKeyboard,
   createSweepConfirmationService,
@@ -63,6 +63,8 @@ async function linkedManager(telegramUserId: string) {
   const manager = await findLinkedManager(telegramUserId);
   return manager && manager.isActive ? manager : null;
 }
+
+const actorOf = (from: { id: number } | undefined): Actor => ({ telegramUserId: String(from!.id), source: "bot" });
 
 export const PLAN_EDITOR_DENY_TEXT = "❌ Reja belgilash faqat ROP va administrator uchun.";
 
@@ -256,7 +258,7 @@ export function registerPerformanceHandlers(bot: TelegramBot): void {
     async run(ctx) {
       const msg = ctx.message!;
     if (!(await requirePlanEditor(bot, msg))) return;
-    const state = await setInactivityMovementPaused(true, String(msg.from!.id));
+    const state = await switchPhoenix(false, actorOf(msg.from));
     await bot.sendMessage(msg.chat.id, formatInactivityMovementSwitch(state));
     },
   });
@@ -271,7 +273,7 @@ export function registerPerformanceHandlers(bot: TelegramBot): void {
       const msg = ctx.message!;
     if (!(await requirePlanEditor(bot, msg))) return;
     const requestedBy = String(msg.from!.id);
-    const state = await setInactivityMovementPaused(false, requestedBy);
+    const state = await switchPhoenix(true, actorOf(msg.from));
 
     const service = getSweepService();
     if (!service) {
@@ -318,6 +320,7 @@ export function registerPerformanceHandlers(bot: TelegramBot): void {
 
     try {
       const result = await service.decide(callback.token, callback.decision, String(query.from.id));
+      if (result.kind === "swept") await recordChange(actorOf(query.from), { action: "phoenix_sweep", after: String(result.result.moved) });
       await bot.sendMessage(chatId, formatSweepDecision(result));
       // One summary for every administrator, not a message per deal: a first
       // sweep can move hundreds, and Telegram would throttle the flood.
@@ -361,9 +364,9 @@ export function registerPerformanceHandlers(bot: TelegramBot): void {
     }
     try {
       const state = typedLimit !== null
-        ? await setInactivityDailyLimit(typedLimit, String(msg.from!.id))
+        ? await setPhoenixLimit(typedLimit, actorOf(msg.from))
         : action === "on" || action === "off"
-          ? await setInactivityDailyCap(action === "on", String(msg.from!.id))
+          ? await switchPhoenixCap(action === "on", actorOf(msg.from))
           : await getInactivityMovementSwitch();
       let today: { limit: number | null; used: number } | null = null;
       try {
@@ -460,7 +463,7 @@ export function registerPerformanceHandlers(bot: TelegramBot): void {
       return;
     }
 
-    await prisma.manager.update({ where: { id: manager.id }, data: { excludeFromReports: exclude } });
+    await changePerson(manager.id, { inReports: !exclude }, actorOf(msg.from));
     await bot.sendMessage(
       msg.chat.id,
       exclude

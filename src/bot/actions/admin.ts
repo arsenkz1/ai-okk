@@ -2,6 +2,8 @@ import { prisma } from "../../config/database";
 import { Prisma } from "../../generated/prisma/client";
 import type { AmoRoleRights } from "../../services/amoRights";
 import { formatDealSummaryReport } from "../../services/dealSummaryReport";
+import { addAdmin, reissueCode, removeAdmin } from "../../services/administration";
+import type { Actor } from "../../services/adminChanges";
 import { findLinkedManager } from "../access";
 import { sendLongMessage } from "../longMessage";
 import { createStepsCollect } from "./pickerFlows";
@@ -16,6 +18,8 @@ import { defineAction } from "./registry";
  */
 
 export const ADMIN_DENY_TEXT = "❌ Sizda administrator huquqlari yo'q.";
+
+const actorOf = (telegramUserId: string): Actor => ({ telegramUserId, source: "bot" });
 
 const ADMIN = { roles: ["admin"] as const, denyText: ADMIN_DENY_TEXT };
 
@@ -202,16 +206,10 @@ defineAction({
   command: { pattern: /\/add_admin (\d+)/, usage: "/add_admin <telegram_id>", description: "foydalanuvchini administrator qilish" },
   async run(ctx) {
     const newId = ctx.args[0];
-    if (newId === process.env.ADMIN_TELEGRAM_ID) {
+    if (await addAdmin(newId, actorOf(ctx.telegramUserId)) === "superadmin") {
       await ctx.bot.sendMessage(ctx.chatId, "ℹ️ Allaqachon superadmin.");
       return;
     }
-
-    await prisma.botAdmin.upsert({
-      where: { telegramUserId: newId },
-      update: { addedBy: ctx.telegramUserId },
-      create: { telegramUserId: newId, addedBy: ctx.telegramUserId },
-    });
     await ctx.bot.sendMessage(ctx.chatId, `✅ Foydalanuvchi ${newId} administrator qilindi.`);
   },
 });
@@ -222,15 +220,15 @@ defineAction({
   command: { pattern: /\/remove_admin (\d+)/, usage: "/remove_admin <telegram_id>", description: "administrator huquqlarini olish" },
   async run(ctx) {
     const targetId = ctx.args[0];
-    if (targetId === process.env.ADMIN_TELEGRAM_ID) {
+    const result = await removeAdmin(targetId, actorOf(ctx.telegramUserId));
+    if (result === "superadmin") {
       await ctx.bot.sendMessage(ctx.chatId, "❌ Superadminni o'chirib bo'lmaydi.");
       return;
     }
 
-    const deleted = await prisma.botAdmin.deleteMany({ where: { telegramUserId: targetId } });
     await ctx.bot.sendMessage(
       ctx.chatId,
-      deleted.count
+      result === "removed"
         ? `✅ Administrator ${targetId} o'chirildi.`
         : `ℹ️ Foydalanuvchi administrator emas.`
     );
@@ -243,8 +241,7 @@ defineAction({
   confirmLabel: ([amoUserId]) => `amoCRM ID ${amoUserId}`,
   command: { pattern: /\/reset_code (\d+)/, usage: "/reset_code <amo_id>", description: "menejer uchun yangi kod yaratish" },
   async run(ctx) {
-    const { resetManagerCode } = await import("../../services/managerSync");
-    const result = await resetManagerCode(parseInt(ctx.args[0]));
+    const result = await reissueCode(parseInt(ctx.args[0]), actorOf(ctx.telegramUserId));
     if (!result) {
       await ctx.bot.sendMessage(ctx.chatId, `❌ amoCRM ID ${ctx.args[0]} bilan menejer topilmadi.`);
       return;

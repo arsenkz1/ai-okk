@@ -22,21 +22,21 @@ const SCOPE_TITLES: Record<Summary["scope"], string> = {
 
 const SECTION_HINTS: Record<string, string> = {
   reports: "Davrlar, xatolar, bitim",
-  ai: "Qo'ng'iroqlar bo'yicha maslahat",
-  team: "Tarkib, stavka, AI-savol",
-  company: "Reyting sozlamasi, AI-savol",
-  phoenix: "Harakatsiz bitimlarni ko'chirish",
-  users: "Rollar, jamoalar, kirish kodlari",
+  team: "Menejer qo'shish va chiqarish",
+  company: "Bosqichlar, qo'ng'iroqlar holati",
   sync: "OnlinePBX ma'lumotlari",
 };
 
 const SCREEN_CARDS: Record<AppScreen, Card> = {
   calls: { id: "calls", icon: "calls", label: "Qo'ng'iroqlar", hint: "Ball va har birining tahlili" },
+  coach: { id: "coach", icon: "ai", label: "AI-murabbiy", hint: "Qo'ng'iroqlar bo'yicha maslahat" },
   rating: { id: "rating", icon: "rating", label: "Reyting", hint: "Kim qanday ishlayapti" },
   plans: { id: "plans", icon: "plans", label: "Rejalar", hint: "Oylik reja va bajarilishi" },
   attendance: { id: "attendance", icon: "attendance", label: "Mening davomatim", hint: "Kelgan kunlarim va vaqtim" },
   team_attendance: { id: "team_attendance", icon: "attendance", label: "Davomat", hint: "Kim keldi, ish jadvali" },
   salary: { id: "salary", icon: "salary", label: "Maosh", hint: "Oylikni hisoblash" },
+  people: { id: "people", icon: "users", label: "Xodimlar", hint: "Tarkib va sozlamalar" },
+  phoenix: { id: "phoenix", icon: "phoenix", label: "Feniks", hint: "Harakatsiz bitimlarni ko'chirish" },
 };
 
 interface Card {
@@ -47,9 +47,15 @@ interface Card {
 }
 
 /** What only the chat can do; an action with a screen of its own would repeat it. */
-export const chatSections = (profile: Profile): Section[] => profile.sections
-  .map((section) => ({ ...section, actions: section.actions.filter((action) => !action.inApp) }))
-  .filter((section) => section.actions.length > 0);
+export function chatSections(profile: Profile): Section[] {
+  const left = profile.sections.map((section) => ({ ...section, actions: section.actions.filter((action) => !action.inApp) }));
+  // People have a screen; the deal analysis kept beside them in the bot is a report.
+  const deals = left.find((section) => section.id === "users")?.actions ?? [];
+  return left
+    .filter((section) => section.id !== "users")
+    .map((section) => (section.id === "reports" ? { ...section, actions: [...section.actions, ...deals] } : section))
+    .filter((section) => section.actions.length > 0);
+}
 
 /** The app's own screens first, then what still runs in the chat. */
 function cardsFor(profile: Profile): Card[] {

@@ -6,6 +6,8 @@ import {
   buildManagerCard,
   ManagerWithScore,
 } from "../../services/teamStats";
+import { recordChange } from "../../services/adminChanges";
+import { formatManagerDisplayName } from "../../services/managerDisplayName";
 import { roleFlowState, teamLeadManageFlowState, TeamLeadManageMode } from "../state";
 import { findLinkedManager, isLinkedAs, type Access } from "../access";
 import { defineAction } from "../actions/registry";
@@ -416,6 +418,13 @@ async function finishManageFlow(
     where: { id: { in: affectedManagers.map((manager) => manager.id) } },
     data: { teamId: mode === "add" ? tl.teamId : null },
   });
+  const team = tl.team?.name ?? null;
+  for (const manager of affectedManagers) {
+    await recordChange(
+      { telegramUserId: String(query.from.id), source: "bot" },
+      { action: "team", target: formatManagerDisplayName(manager.name), ...(mode === "add" ? { before: null, after: team } : { before: team, after: null }) },
+    );
+  }
 
   await teamLeadManageFlowState.delete(query.from.id);
   const header =

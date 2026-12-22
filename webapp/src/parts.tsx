@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { ErrorCode, Period } from "./api";
 import { ERRORS } from "./errors";
 import { formatNumber, talkTimeParts } from "./format";
@@ -165,5 +165,29 @@ export function Amount({ label, value, onChange, maxLength = 12, error }: Amount
       />
       {error && <em className="field__error">{error}</em>}
     </label>
+  );
+}
+
+interface ConfirmProps {
+  label: string;
+  /** What will happen, said before it does. */
+  question: string;
+  yes: string;
+  busy: boolean;
+  onYes: () => void;
+}
+
+/** For what cannot be taken back: the first tap only asks. */
+export function Confirm({ label, question, yes, busy, onYes }: ConfirmProps) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button type="button" className="button button--quiet" disabled={busy} onClick={() => setAsking(true)}>{label}</button>;
+  return (
+    <div className="confirm" role="group" aria-label={label}>
+      <p>{question}</p>
+      <div className="editor__line">
+        <button type="button" className="button button--quiet" autoFocus disabled={busy} onClick={() => setAsking(false)}>Bekor qilish</button>
+        <button type="button" className="button" disabled={busy} onClick={() => { setAsking(false); onYes(); }}>{yes}</button>
+      </div>
+    </div>
   );
 }

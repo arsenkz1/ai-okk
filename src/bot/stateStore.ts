@@ -50,15 +50,15 @@ export function configureStateStore(store: KeyValueStore): void {
 }
 
 export interface StateMap<T> {
-  get(userId: number): Promise<T | null>;
+  get(userId: number | string): Promise<T | null>;
   /** Writes the value and restarts its TTL. */
-  set(userId: number, value: T): Promise<void>;
+  set(userId: number | string, value: T): Promise<void>;
   /** True when something was stored. */
-  delete(userId: number): Promise<boolean>;
+  delete(userId: number | string): Promise<boolean>;
 }
 
 export function createStateMap<T>(prefix: string, ttlSeconds: number): StateMap<T> {
-  const keyFor = (userId: number): string => `${prefix}${userId}`;
+  const keyFor = (userId: number | string): string => `${prefix}${userId}`;
   return {
     async get(userId) {
       const raw = await activeStore.get(keyFor(userId));

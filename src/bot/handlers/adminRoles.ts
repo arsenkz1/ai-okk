@@ -6,12 +6,14 @@ import { registerCommandActions } from "../actions/dispatch";
 import { syncCommandMenuForManager, syncCommandMenuForTelegramUser } from "../commandMenu";
 import { refreshMainMenuForManager, refreshMainMenuForTelegramUser } from "../keyboards/mainMenu";
 import { createStepsCollect, ROLE_OPTIONS, splitPacked } from "../actions/pickerFlows";
-
-type ManagerRole = "MANAGER" | "TEAMLEAD" | "ROP";
+import { appointTeamLead, changePerson, deleteTeam, type ManagerRole } from "../../services/administration";
+import type { Actor } from "../../services/adminChanges";
 
 const pendingTeamDeleteConfirmations = new Map<number, number>();
 
 export const ADMIN_ROLES_DENY_TEXT = "❌ Sizda bu buyruq uchun huquq yo'q.";
+
+const actorOf = (from: { id: number } | undefined): Actor => ({ telegramUserId: String(from!.id), source: "bot" });
 
 async function requireAdmin(bot: TelegramBot, msg: TelegramBot.Message): Promise<boolean> {
   const tgId = String(msg.from!.id);
@@ -61,7 +63,7 @@ export function registerAdminRoleHandlers(bot: TelegramBot) {
       return;
     }
 
-    await prisma.manager.update({ where: { id: link.managerId }, data: { role } });
+    await changePerson(link.managerId, { role }, actorOf(msg.from));
     await syncCommandMenuForTelegramUser(bot, targetTgId);
     await refreshMainMenuForTelegramUser(bot, targetTgId);
     await bot.sendMessage(
@@ -81,23 +83,13 @@ export function registerAdminRoleHandlers(bot: TelegramBot) {
 
     const amoUserId = parseInt(ctx.args[0]);
     const manager = await prisma.manager.findUnique({ where: { amoUserId } });
+    const team = manager && await appointTeamLead(manager.id, actorOf(msg.from));
 
-    if (!manager) {
+    if (!manager || !team) {
       await bot.sendMessage(msg.chat.id, `❌ amoCRM ID ${amoUserId} bo'lgan menejer topilmadi.`);
       return;
     }
 
-    let team = await prisma.team.findFirst({ where: { teamLeadId: manager.id } });
-    if (!team) {
-      team = await prisma.team.create({
-        data: { name: `${manager.name} jamoasi`, teamLeadId: manager.id },
-      });
-    }
-
-    await prisma.manager.update({
-      where: { id: manager.id },
-      data: { role: "TEAMLEAD", teamId: team.id },
-    });
     await syncCommandMenuForManager(bot, manager.id);
     await refreshMainMenuForManager(bot, manager.id);
 
@@ -147,7 +139,7 @@ export function registerAdminRoleHandlers(bot: TelegramBot) {
       return;
     }
 
-    await prisma.manager.update({ where: { id: mgr.id }, data: { teamId: team.id } });
+    await changePerson(mgr.id, { teamId: team.id }, actorOf(msg.from));
     await bot.sendMessage(
       msg.chat.id,
       `✅ *${mgr.name}* *${team.name}* jamoasiga qo'shildi.`,
@@ -175,7 +167,7 @@ export function registerAdminRoleHandlers(bot: TelegramBot) {
       return;
     }
 
-    await prisma.manager.update({ where: { id: manager.id }, data: { teamId: null } });
+    await changePerson(manager.id, { teamId: null }, actorOf(msg.from));
     await bot.sendMessage(msg.chat.id, `✅ *${manager.name}* jamoadan chiqarildi.`, {
       parse_mode: "Markdown",
     });
@@ -287,7 +279,7 @@ export function registerAdminRoleHandlers(bot: TelegramBot) {
 
     if (action !== "confirm") return;
 
-    const team = await prisma.team.findUnique({ where: { id: teamId } });
+    const team = await deleteTeam(teamId, actorOf(query.from));
     if (!team) {
       pendingTeamDeleteConfirmations.delete(query.from.id);
       await bot.answerCallbackQuery(query.id, { text: "Jamoa topilmadi." });
@@ -298,22 +290,10 @@ export function registerAdminRoleHandlers(bot: TelegramBot) {
       return;
     }
 
-    const members = await prisma.manager.findMany({
-      where: { teamId },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    });
-
-    await prisma.manager.updateMany({
-      where: { teamId },
-      data: { teamId: null },
-    });
-
-    await prisma.team.delete({ where: { id: teamId } });
     pendingTeamDeleteConfirmations.delete(query.from.id);
 
-    const memberSummary = members.length
-      ? `\n\nAjratilganlar: ${members.map((member) => member.name).join(", ")}`
+    const memberSummary = team.members.length
+      ? `\n\nAjratilganlar: ${team.members.join(", ")}`
       : "\n\nBu jamoada biriktirilgan menejer yo'q edi.";
 
     await bot.answerCallbackQuery(query.id, { text: "Jamoa o'chirildi." });

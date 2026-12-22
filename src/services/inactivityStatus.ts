@@ -123,49 +123,65 @@ export async function loadInactivityStatus(
   };
 }
 
+export type InactivityBlock =
+  | "worker_off"
+  | "paused"
+  | "mode_unset"
+  | "test_spent"
+  | "test_mode"
+  | "not_activated"
+  | "no_baseline"
+  | "uncertain"
+  | "limit_spent"
+  | "no_watches"
+  | "failing";
+
 /**
- * Names the first thing that stops leads from moving, in the order the worker
- * itself checks them. Returns null when nothing is blocking.
+ * The first thing that stops leads from moving, in the order the worker itself
+ * checks them. Null when nothing is blocking.
  */
-export function diagnoseInactivity(status: InactivityStatusSnapshot): string | null {
-  if (!status.workerEnabled) {
-    return "Воркер выключен: AMOCRM_INACTIVITY_WORKER_ENABLED не равен true — переводов не будет вообще.";
-  }
-  if (status.movementPaused) {
-    return "Переводы остановлены командой /inactivity_off: очередь сброшена, новые касания не отслеживаются. Включить: /inactivity_on.";
-  }
-  if (status.testingMode === null) {
-    return "TESTING_LEADS_MOVEMENT не задан или задан не true/false — воркер падает при старте.";
-  }
-  if (status.testingMode) {
-    if (status.testSlotsUsed >= TESTING_LEADS_MOVEMENT_LIMIT) {
-      return `Тестовый режим: все ${TESTING_LEADS_MOVEMENT_LIMIT} тестовых слотов израсходованы, дальше переводов не будет. Для боевого режима нужен TESTING_LEADS_MOVEMENT=false.`;
-    }
-    return `Тестовый режим: потолок ${TESTING_LEADS_MOVEMENT_LIMIT} сделок всего, использовано ${status.testSlotsUsed}.`;
-  }
-  if (!status.activationBoundary) {
-    return "Не инициализирована граница активации — события лидов игнорируются. Нужен lead-inactivity:activate.";
-  }
-  if (!status.baselineComplete) {
-    return "Боевой режим заблокирован: production baseline не завершён. Каждый проход воркера падает. Нужен lead-inactivity:baseline-production.";
-  }
-  if ((status.watchesByState.uncertain ?? 0) > 0) {
-    return `Есть ${status.watchesByState.uncertain} лидов в состоянии uncertain — они выпали из очереди навсегда, и любой uncertain обрывает проход. Требуется ручной разбор.`;
-  }
-  if (!status.dailyCapDisabled && status.dailyLimit !== null && status.dailyUsed >= status.dailyLimit) {
-    return `Суточный лимит исчерпан: ${status.dailyUsed}/${status.dailyLimit}. Очередь возобновится в 14:00 по Алматы.`;
-  }
-  if ((status.watchesByState.watching ?? 0) === 0) {
-    return "Нет ни одного лида под наблюдением: вебхуки от amoCRM не приходят или подписка не создана. Проверьте AMOCRM_INACTIVITY_WEBHOOK_SECRET и lead-inactivity:subscribe.";
-  }
-  if (status.dueNow === 0) {
-    return null;
-  }
-  const failed = status.auditsLast24h.failed ?? 0;
-  if (failed > 0 && (status.auditsLast24h.confirmed ?? 0) === 0) {
-    return `За сутки ${failed} неудачных попыток и ни одного подтверждённого перевода — смотрите логи воркера, скорее всего amoCRM отвечает ошибкой.`;
-  }
+export function findInactivityBlock(status: InactivityStatusSnapshot): InactivityBlock | null {
+  if (!status.workerEnabled) return "worker_off";
+  if (status.movementPaused) return "paused";
+  if (status.testingMode === null) return "mode_unset";
+  if (status.testingMode) return status.testSlotsUsed >= TESTING_LEADS_MOVEMENT_LIMIT ? "test_spent" : "test_mode";
+  if (!status.activationBoundary) return "not_activated";
+  if (!status.baselineComplete) return "no_baseline";
+  if ((status.watchesByState.uncertain ?? 0) > 0) return "uncertain";
+  if (!status.dailyCapDisabled && status.dailyLimit !== null && status.dailyUsed >= status.dailyLimit) return "limit_spent";
+  if ((status.watchesByState.watching ?? 0) === 0) return "no_watches";
+  if (status.dueNow > 0 && (status.auditsLast24h.failed ?? 0) > 0 && (status.auditsLast24h.confirmed ?? 0) === 0) return "failing";
   return null;
+}
+
+/** The same in the bot's words. */
+export function diagnoseInactivity(status: InactivityStatusSnapshot): string | null {
+  switch (findInactivityBlock(status)) {
+    case null:
+      return null;
+    case "worker_off":
+      return "Воркер выключен: AMOCRM_INACTIVITY_WORKER_ENABLED не равен true — переводов не будет вообще.";
+    case "paused":
+      return "Переводы остановлены командой /inactivity_off: очередь сброшена, новые касания не отслеживаются. Включить: /inactivity_on.";
+    case "mode_unset":
+      return "TESTING_LEADS_MOVEMENT не задан или задан не true/false — воркер падает при старте.";
+    case "test_spent":
+      return `Тестовый режим: все ${TESTING_LEADS_MOVEMENT_LIMIT} тестовых слотов израсходованы, дальше переводов не будет. Для боевого режима нужен TESTING_LEADS_MOVEMENT=false.`;
+    case "test_mode":
+      return `Тестовый режим: потолок ${TESTING_LEADS_MOVEMENT_LIMIT} сделок всего, использовано ${status.testSlotsUsed}.`;
+    case "not_activated":
+      return "Не инициализирована граница активации — события лидов игнорируются. Нужен lead-inactivity:activate.";
+    case "no_baseline":
+      return "Боевой режим заблокирован: production baseline не завершён. Каждый проход воркера падает. Нужен lead-inactivity:baseline-production.";
+    case "uncertain":
+      return `Есть ${status.watchesByState.uncertain} лидов в состоянии uncertain — они выпали из очереди навсегда, и любой uncertain обрывает проход. Требуется ручной разбор.`;
+    case "limit_spent":
+      return `Суточный лимит исчерпан: ${status.dailyUsed}/${status.dailyLimit}. Очередь возобновится в 14:00 по Алматы.`;
+    case "no_watches":
+      return "Нет ни одного лида под наблюдением: вебхуки от amoCRM не приходят или подписка не создана. Проверьте AMOCRM_INACTIVITY_WEBHOOK_SECRET и lead-inactivity:subscribe.";
+    case "failing":
+      return `За сутки ${status.auditsLast24h.failed} неудачных попыток и ни одного подтверждённого перевода — смотрите логи воркера, скорее всего amoCRM отвечает ошибкой.`;
+  }
 }
 
 function formatAlmaty(value: Date): string {

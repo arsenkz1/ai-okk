@@ -73,6 +73,19 @@ model BotAdmin {
   createdAt      DateTime @default(now())
 }
 
+/// Who changed roles, teams, rates, access or Phoenix, from the app or the bot.
+/// Append-only. Never holds access codes.
+model AdminChange {
+  id                  Int      @id @default(autoincrement())
+  actorTelegramUserId String
+  source              String   // app | bot
+  action              String   // ChangeAction in src/services/adminChanges.ts
+  target              String?
+  before              String?
+  after               String?
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+}
+
 model TelegramLink {
   id             Int       @id @default(autoincrement())
   manager        Manager   @relation(fields: [managerId], references: [id])

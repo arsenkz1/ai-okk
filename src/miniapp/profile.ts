@@ -5,6 +5,8 @@ import { visibleActions } from "../bot/actions/registry";
 import type { ActionDefinition, SectionId } from "../bot/actions/types";
 import { mainMenuSections } from "../bot/keyboards/mainMenu";
 import { formatManagerDisplayName } from "../services/managerDisplayName";
+import { canOpenPeople } from "./people";
+import { canRunPhoenix } from "./phoenixRoutes";
 
 /**
  * Who opened the app and what they may open. Sections come from the bot's
@@ -33,13 +35,17 @@ export interface AppAction {
 /** Bot actions the screens replace. They stay in the bot, and may still be started from the app. */
 const IN_APP: ReadonlySet<string> = new Set([
   "keldim", "davomat",
+  "ask", "ask_manager", "rop_ask",
   "team", "team_rating", "team_mistakes", "team_manager",
   "teams", "all_rating", "all_mistakes", "rop_team_rating", "rop_team_mistakes", "rop_manager",
   "set_plan", "plans",
+  "inactivity_status", "inactivity_switch", "inactivity_limit", "inactivity_on", "inactivity_off", "inactivity_lead",
+  "managers", "manager_ids", "set_role", "set_teamlead", "add_to_team", "remove_from_team", "teams_list", "delete_team",
+  "set_rate", "team_rate", "reset_code", "admins", "add_admin", "remove_admin", "rating_toggle", "rating_list",
 ]);
 
 /** Screens drawn by the app itself. */
-export type AppScreen = "calls" | "rating" | "plans" | "attendance" | "team_attendance" | "salary";
+export type AppScreen = "calls" | "coach" | "rating" | "plans" | "attendance" | "team_attendance" | "salary" | "people" | "phoenix";
 
 export interface AppProfile {
   name: string;
@@ -76,11 +82,14 @@ function screensFor(access: Access): AppScreen[] {
   const attendance = mainMenuSections(access).some((section) => section.id === "attendance");
   return [
     "calls",
+    "coach",
     ...(hasRole(access, "admin", "rop", "teamlead") ? ["rating" as const] : []),
     ...(canManagePlans(access) ? ["plans" as const] : []),
     ...(attendance && canManageAttendance(access) ? ["team_attendance" as const] : []),
     ...(attendance && access.roles.has("manager") ? ["attendance" as const] : []),
     ...(canUseCalculator(access) ? ["salary" as const] : []),
+    ...(canOpenPeople(access) ? ["people" as const] : []),
+    ...(canRunPhoenix(access) ? ["phoenix" as const] : []),
   ];
 }
 

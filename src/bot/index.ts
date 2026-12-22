@@ -5,12 +5,8 @@ import {
   askGeminiWithHistory,
   GeminiMessage,
 } from "../services/aiAnalysis";
-import {
-  MIN_DISCIPLINE_MESSAGES_PER_DAY,
-  MIN_DISCIPLINE_MESSAGE_WORDS,
-} from "../config/disciplinePilot";
 import { writeManagersToSheet } from "../services/googleSheets";
-import { countValidAiMessagesToday, maybeRestorePilotManagerAccess } from "../services/disciplineCheck";
+import { countCoachQuestion } from "../services/coachSessions";
 import { supervisorAiSessions, roleFlowState } from "./state";
 import { buildSupervisorAiPrompt } from "./supervisorAi";
 import { registerAdminRoleHandlers } from "./handlers/adminRoles";
@@ -205,7 +201,6 @@ bot.on("message", async (msg) => {
   const session = await aiSessions.get(userId);
   if (session?.active) {
     const question = msg.text.trim();
-    const wordCount = question.split(/\s+/).filter(Boolean).length;
     await bot.sendChatAction(msg.chat.id, "typing");
 
     session.history.push({ role: "user", parts: [{ text: question }] });
@@ -221,27 +216,9 @@ bot.on("message", async (msg) => {
 
     await bot.sendMessage(msg.chat.id, answer);
 
-    // Session counts for discipline only if question is long enough
-    if (wordCount >= MIN_DISCIPLINE_MESSAGE_WORDS) {
-      await prisma.aiTrainerSession.create({
-        data: { managerId: session.managerId, question, answer, period: session.period },
-      }).catch((e: Error) => console.error("[AiSession] Save failed:", e.message));
-
-      // Restore amoCRM role rights once the pilot manager reaches the daily threshold.
-      try {
-        const restored = await maybeRestorePilotManagerAccess(session.managerId);
-        if (restored) {
-          const validMessages = await countValidAiMessagesToday(session.managerId);
-          await bot.sendMessage(msg.chat.id, "✅ amoCRM dagi kirish huquqingiz tiklandi.");
-          console.log(
-            `[Discipline] Restored amoCRM access for manager ${session.managerId} after ${validMessages}/${MIN_DISCIPLINE_MESSAGES_PER_DAY} valid AI messages`
-          );
-        }
-      } catch (e: any) {
-        console.error("[Discipline] Restore failed:", e.message);
-      }
+    if (await countCoachQuestion({ managerId: session.managerId, question, answer, period: session.period })) {
+      await bot.sendMessage(msg.chat.id, "✅ amoCRM dagi kirish huquqingiz tiklandi.");
     }
-
     return;
   }
 

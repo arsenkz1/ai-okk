@@ -11,8 +11,11 @@ import { webAppEnabled, webAppEnabledFor } from "./config";
 import { verifyInitData } from "./initData";
 import { createAttendanceRoutes, type AttendanceStore } from "./attendanceRoutes";
 import { loadCallReview, loadCalls, parseCallQuery } from "./calls";
+import { createCoachRoutes, type CoachStore } from "./coachRoutes";
 import { fail } from "./errors";
 import { launchAction } from "./launch";
+import { createPeopleRoutes, type PeopleStore } from "./peopleRoutes";
+import { createPhoenixRoutes, type PhoenixStore } from "./phoenixRoutes";
 import { loadPlans, savePlan } from "./plans";
 import { buildProfile, canManagePlans } from "./profile";
 import { isPeriod, loadRevenue, loadSummary, type Period } from "./summary";
@@ -43,6 +46,9 @@ export interface MiniAppDependencies {
   loadPlans: typeof loadPlans;
   savePlan: typeof savePlan;
   attendanceStore?: AttendanceStore;
+  coachStore?: CoachStore;
+  peopleStore?: PeopleStore;
+  phoenixStore?: PhoenixStore;
   env: NodeJS.ProcessEnv;
   now: () => Date;
   staticDir: string;
@@ -194,6 +200,9 @@ export function createMiniAppRouter(bot: TelegramBot, overrides: Partial<MiniApp
   });
 
   api.use("/attendance", createAttendanceRoutes({ env: deps.env, now: deps.now, store: deps.attendanceStore }));
+  api.use("/coach", createCoachRoutes({ now: deps.now, store: deps.coachStore }));
+  api.use("/people", createPeopleRoutes(bot, deps.peopleStore));
+  api.use("/phoenix", createPhoenixRoutes({ env: deps.env, store: deps.phoenixStore }));
 
   api.post("/actions", express.json({ limit: "1kb" }), (req, res) => {
     const { access, firstName } = appContext(res);

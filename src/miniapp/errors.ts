@@ -11,6 +11,8 @@ export type AppErrorCode =
   | "forbidden"
   | "invalid"
   | "amo_unavailable"
+  | "ai_unavailable"
+  | "busy"
   | "internal";
 
 export function fail(res: Response, status: number, error: AppErrorCode): void {

@@ -48,6 +48,16 @@ export const ERRORS: Record<ErrorCode, { title: string; text: string; remedy: Re
     text: "Birozdan keyin qayta urinib ko'ring.",
     remedy: "retry",
   },
+  ai_unavailable: {
+    title: "AI hozir javob bermadi",
+    text: "Birozdan keyin qayta yuboring.",
+    remedy: "retry",
+  },
+  busy: {
+    title: "Oldingi savolga javob yozilmoqda",
+    text: "Bir daqiqadan keyin qayta yuboring.",
+    remedy: "retry",
+  },
   forbidden: {
     title: "Ruxsat yo'q",
     text: "Bu amal uchun huquqingiz yetarli emas.",

@@ -457,7 +457,7 @@ test("an administrator manages everybody's attendance, and broken input is refus
 test("with attendance off its addresses do not exist and no screen leads to them", async () => {
   await withServer(miniApp(access(true, null), {}, { attendanceStore }), async (base) => {
     assert.equal((await get(base, "/api/app/attendance/month?month=2026-12", signedIn())).status, 404);
-    assert.deepEqual((await get(base, "/api/app/me", signedIn())).body.screens, ["calls", "rating", "plans", "salary"]);
+    assert.deepEqual((await get(base, "/api/app/me", signedIn())).body.screens, ["calls", "coach", "rating", "plans", "salary", "people", "phoenix"]);
   });
 });
 
@@ -466,7 +466,7 @@ test("each role is offered its own screens", (t) => {
   require("../dist/bot/handlers/attendance");
   t.after(() => { delete process.env.ATTENDANCE_ENABLED; });
   process.env.ATTENDANCE_ENABLED = "1";
-  assert.deepEqual(buildProfile(access(false, person("MANAGER")), "").screens, ["calls", "attendance", "salary"]);
+  assert.deepEqual(buildProfile(access(false, person("MANAGER")), "").screens, ["calls", "coach", "attendance", "salary"]);
   assert.ok(buildProfile(access(true, null), "").screens.includes("team_attendance"));
   assert.ok(buildProfile(access(false, person("ROP")), "").screens.includes("team_attendance"));
   assert.equal(buildProfile(access(false, person("TEAMLEAD")), "").screens.includes("team_attendance"), false);
@@ -570,11 +570,14 @@ test("actions with a screen of their own are marked, and only those the user has
   const { buildProfile } = require("../dist/miniapp/profile");
   const marked = (who) => buildProfile(who, "").sections.flatMap((section) => section.actions).filter((action) => action.inApp).map((action) => action.id);
   const rop = buildProfile(access(false, person("ROP")), "");
-  assert.deepEqual(rop.screens, ["calls", "rating", "plans"]);
-  assert.deepEqual(marked(access(false, person("ROP"))).sort(), ["all_mistakes", "all_rating", "plans", "rop_manager", "rop_team_mistakes", "rop_team_rating", "set_plan", "teams"]);
-  assert.deepEqual(buildProfile(access(false, person("TEAMLEAD")), "").screens, ["calls", "rating"]);
-  assert.deepEqual(marked(access(false, person("TEAMLEAD"))).sort(), ["team", "team_manager", "team_mistakes", "team_rating"]);
-  assert.deepEqual(marked(access(false, person("MANAGER"))), []);
+  assert.deepEqual(rop.screens, ["calls", "coach", "rating", "plans", "people", "phoenix"]);
+  assert.deepEqual(marked(access(false, person("ROP"))).sort(), [
+    "all_mistakes", "all_rating", "ask", "ask", "ask", "ask", "inactivity_lead", "inactivity_limit", "inactivity_off", "inactivity_on", "inactivity_status", "inactivity_switch",
+    "plans", "rating_list", "rating_toggle", "rating_toggle", "rop_ask", "rop_manager", "rop_team_mistakes", "rop_team_rating", "set_plan", "teams",
+  ]);
+  assert.deepEqual(buildProfile(access(false, person("TEAMLEAD")), "").screens, ["calls", "coach", "rating", "people"]);
+  assert.deepEqual(marked(access(false, person("TEAMLEAD"))).sort(), ["ask", "ask", "ask", "ask", "ask_manager", "team", "team_manager", "team_mistakes", "team_rate", "team_rating"]);
+  assert.deepEqual(marked(access(false, person("MANAGER"))), ["ask", "ask", "ask", "ask"]);
 });
 
 test("clearing a cache makes the next read fresh", async () => {
@@ -584,4 +587,225 @@ test("clearing a cache makes the next read fresh", async () => {
   assert.deepEqual([await read(), await read()], [1, 1]);
   cache.clear();
   assert.equal(await read(), 2);
+});
+
+/** Rights of the real rules, people and changes in memory. */
+function peopleStore() {
+  const calls = [];
+  const { rightsOf } = require("../dist/miniapp/people");
+  const record = (name, answer) => async (...args) => { calls.push([name, ...args.slice(0, -1)]); assert.deepEqual(args.at(-1), { telegramUserId: "777", source: "app" }); return answer; };
+  return {
+    calls,
+    // Person 8 is outside a team lead's team; person 9 is unknown to amoCRM.
+    loadPeople: async (who) => ({ can: rightsOf(who), people: [{ id: 7, amoUserId: 70 }, { id: 9, amoUserId: null }, ...(rightsOf(who).reports ? [{ id: 8, amoUserId: 80 }] : [])], teams: [], admins: [] }),
+    changePerson: record("change", true),
+    appointTeamLead: record("appoint", { id: 1, name: "t" }),
+    deleteTeam: async (id, actor) => (id === 1 ? record("deleteTeam", { name: "t", members: [] })(id, actor) : null),
+    addAdmin: record("addAdmin", "added"),
+    removeAdmin: async (id) => ({ 1: "superadmin", 2: "missing" }[id] ?? "removed"),
+    reissueCode: record("code", { code: "123456", managerName: "x" }),
+    loadChanges: async (limit) => ({ changes: [], hasMore: false, limit }),
+    telegramIdOf: async () => null,
+  };
+}
+
+test("people: each role changes only what its commands allow", async () => {
+  const update = (base, body) => post(base, "/api/app/people/update", body).then((answer) => answer.status);
+  const as = async (who, run) => {
+    const store = peopleStore();
+    await withServer(miniApp(who, {}, { peopleStore: store }), (base) => run(base, store));
+  };
+  await as(access(false, person("MANAGER")), async (base) => {
+    assert.equal((await get(base, "/api/app/people", signedIn())).status, 403);
+    assert.equal(await update(base, { id: 7, rate: 5 }), 403);
+  });
+  await as(access(false, person("TEAMLEAD")), async (base, { calls }) => {
+    assert.equal(await update(base, { id: 7, rate: 2_500_000 }), 200);
+    assert.equal(await update(base, { id: 8, rate: 2_500_000 }), 404, "somebody else's team");
+    for (const body of [{ role: "ROP" }, { teamId: null }, { inReports: false }, { rate: 5, role: "ROP" }]) assert.equal(await update(base, { id: 7, ...body }), 403, JSON.stringify(body));
+    assert.equal(calls.length, 1);
+  });
+  await as(access(false, person("ROP")), async (base, { calls }) => {
+    assert.equal(await update(base, { id: 8, inReports: false }), 200);
+    assert.equal(await update(base, { id: 8, rate: 5 }), 403);
+    for (const [url, body] of [["code", { id: 7 }], ["teams/remove", { id: 1 }], ["admins", { telegramUserId: "55555" }], ["admins/remove", { telegramUserId: "55555" }]]) {
+      assert.equal((await post(base, `/api/app/people/${url}`, body)).status, 403, url);
+    }
+    assert.equal((await get(base, "/api/app/people/log?limit=50", signedIn())).status, 403);
+    assert.equal(calls.length, 1);
+  });
+});
+
+test("people: an administrator's changes, and what is refused", async () => {
+  const store = peopleStore();
+  await withServer(miniApp(access(true, null), {}, { peopleStore: store }), async (base) => {
+    const send = (url, body) => post(base, `/api/app/people/${url}`, body);
+    assert.equal((await send("update", { id: 7, role: "ROP", teamId: null })).status, 200);
+    assert.equal((await send("update", { id: 7, role: "TEAMLEAD", teamId: 3, rate: 9 })).status, 200);
+    assert.deepEqual((await send("code", { id: 7 })).body, { code: "123456" });
+    assert.equal((await send("teams/remove", { id: 1 })).status, 200);
+    // Through JSON: fields that were not sent are undefined.
+    assert.deepEqual(JSON.parse(JSON.stringify(store.calls)), [
+      ["change", 7, { role: "ROP", teamId: null }],
+      // A team lead goes with their own team, not with the chosen one.
+      ["appoint", 7], ["change", 7, { rate: 9 }],
+      ["code", 70],
+      ["deleteTeam", 1],
+    ]);
+    for (const body of [{}, { id: 7, role: "ADMIN" }, { id: 7, rate: 0 }, { id: 7, rate: "5" }, { id: 7, teamId: 0 }, { id: 7, inReports: 1 }]) {
+      assert.equal((await send("update", body)).status, 400, JSON.stringify(body));
+    }
+    assert.equal((await send("update", { id: 99, role: "ROP" })).status, 404);
+    assert.equal((await send("code", { id: 9 })).status, 404, "no amoCRM user, no code");
+    assert.equal((await send("teams/remove", { id: 2 })).status, 404);
+    assert.equal((await send("admins", { telegramUserId: "@name" })).status, 400);
+    assert.equal((await send("admins", { managerId: 7 })).status, 404, "not linked with Telegram");
+    assert.equal((await send("admins/remove", { telegramUserId: "1" })).status, 403, "the owner");
+    assert.equal((await send("admins/remove", { telegramUserId: "2" })).status, 404);
+    assert.equal((await get(base, "/api/app/people/log?limit=50", signedIn())).body.limit, 50);
+    for (const limit of ["", "0", "501", "x"]) assert.equal((await get(base, `/api/app/people/log?limit=${limit}`, signedIn())).status, 400, limit);
+  });
+});
+
+test("Phoenix is run by administrators and ROPs; the limit stays within the slot table", async () => {
+  const calls = [];
+  const record = (name) => async (value) => { calls.push([name, value]); };
+  const state = { paused: true, dailyCapDisabled: false, dailyCapExplicit: false, dailyLimit: null, changedBy: "8", changedAt: new Date("2026-12-22T08:00:00Z") };
+  const status = {
+    workerEnabled: true, movementPaused: true, dailyCapDisabled: false, testingMode: false, activationBoundary: NOW, baselineComplete: true, operationalStartDate: "2026-08-01",
+    watchesByState: { watching: 12, uncertain: 1 }, dueNow: 4, dailyBucket: "b", dailyLimit: 50, dailyUsed: 7, auditsLast24h: { confirmed: 7, failed: 2 }, testSlotsUsed: 0,
+  };
+  const phoenixStore = {
+    loadStatus: async () => status, loadSwitch: async () => state, loadNames: async () => new Map([["8", "Madina"]]),
+    switchPhoenix: record("switch"), switchPhoenixCap: record("cap"), setPhoenixLimit: record("limit"),
+    checkLead: async (id) => (id === 40_000 ? null : { leadId: id, kind: "never_seen" }),
+  };
+  await withServer(miniApp(access(false, person("TEAMLEAD")), {}, { phoenixStore }), async (base) => {
+    assert.equal((await get(base, "/api/app/phoenix", signedIn())).status, 403);
+    assert.equal((await post(base, "/api/app/phoenix/switch", { on: false })).status, 403);
+  });
+  await withServer(miniApp(access(false, person("ROP")), {}, { phoenixStore }), async (base) => {
+    assert.deepEqual((await get(base, "/api/app/phoenix", signedIn())).body, {
+      on: false, changedBy: "Madina", changedAt: "2026-12-22T08:00:00.000Z", limit: 50, limitValue: 50, maxLimit: 100, startLiftsLimit: true,
+      used: 7, watching: 12, dueNow: 4, moved24h: 7, failed24h: 2, uncertain: 1, block: "paused",
+    });
+    const send = (url, body) => post(base, `/api/app/phoenix/${url}`, body).then((answer) => answer.status);
+    assert.deepEqual([await send("switch", { on: true }), await send("limit", { limit: 30 }), await send("limit", { on: false })], [200, 200, 200]);
+    for (const body of [{ limit: 0 }, { limit: 101 }, { limit: 1.5 }, { limit: 30, on: false }, {}]) assert.equal(await send("limit", body), 400, JSON.stringify(body));
+    assert.equal(await send("switch", {}), 400);
+    assert.deepEqual(calls, [["switch", true], ["limit", 30], ["cap", false]]);
+    assert.equal((await get(base, "/api/app/phoenix/lead/12345", signedIn())).body.kind, "never_seen");
+    assert.equal((await get(base, "/api/app/phoenix/lead/12", signedIn())).status, 400);
+    assert.equal((await get(base, "/api/app/phoenix/lead/40000", signedIn())).body.error, "amo_unavailable");
+  });
+});
+
+test("the deal check carries the reason, the pipeline and the link", () => {
+  const { toAppLeadCheck } = require("../dist/miniapp/phoenixRoutes");
+  const input = { leadId: 5, now: NOW, lead: null, activationBoundary: null, watch: null, hasBaselineEvent: false, eventCount: 0, lastAudit: null };
+  assert.deepEqual(toAppLeadCheck(input, "https://q.amocrm.ru/"), { leadId: 5, kind: "lead_unavailable", pipeline: null, idleDays: null, dueAt: null, url: null });
+  const lead = { createdAt: NOW, updatedAt: new Date(NOW.getTime() - 4.5 * 86_400_000), pipelineId: 1, statusId: 1 };
+  const check = toAppLeadCheck({ ...input, lead }, "https://q.amocrm.ru/");
+  assert.deepEqual([check.kind, check.idleDays, check.url], ["outside_stages", 4, "https://q.amocrm.ru/leads/detail/5"]);
+});
+
+function coachStore(over = {}) {
+  const { createStateMap, configureStateStore, createMemoryKeyValueStore } = require("../dist/bot/stateStore");
+  configureStateStore(createMemoryKeyValueStore());
+  const asked = [], counted = [];
+  return {
+    asked, counted,
+    loadCoachPeople: async (who) => ({ own: who.roles.has("manager"), people: who.roles.size > 1 || who.isAdmin ? [{ id: 8, name: "Lola" }] : [] }),
+    chats: createStateMap("test:coach:", 60),
+    buildPrompt: async (who, subject, period) => `${subject.name}|${subject.own}|${period}`,
+    chat: async (history, prompt) => { asked.push([history.length, prompt]); return `answer ${asked.length}`; },
+    countQuestion: async (input) => { counted.push(input); return true; },
+    ...over,
+  };
+}
+
+test("the coach remembers the conversation, and only one's own questions count", async () => {
+  const store = coachStore();
+  await withServer(miniApp(access(false, person("ROP")), {}, { coachStore: store }), async (base) => {
+    const ask = (managerId, question, period = "week") => post(base, "/api/app/coach/ask", { managerId, question, period });
+    const chat = async (id) => (await get(base, `/api/app/coach/chat?managerId=${id}`, signedIn())).body;
+    assert.deepEqual((await ask(null, " Eng zaif tomonim nima? ")).body, { restored: true });
+    assert.equal((await ask(7, "Yana", "day")).status, 200, "one's own id is oneself");
+    assert.deepEqual((await ask(8, "Lola haqida")).body, { restored: false });
+    assert.deepEqual(store.asked, [[1, "Karimov Aziz|true|week"], [3, "Karimov Aziz|true|day"], [1, "Lola|false|week"]]);
+    assert.deepEqual(store.counted.map(({ managerId, question }) => [managerId, question]), [[7, "Eng zaif tomonim nima?"], [7, "Yana"]]);
+    assert.deepEqual(await chat(""), [
+      { from: "me", text: "Eng zaif tomonim nima?" }, { from: "ai", text: "answer 1" }, { from: "me", text: "Yana" }, { from: "ai", text: "answer 2" },
+    ]);
+    assert.equal((await post(base, "/api/app/coach/clear", { managerId: null })).status, 200);
+    assert.deepEqual([await chat(""), (await chat(8)).length], [[], 2]);
+  });
+});
+
+test("the coach speaks only of people in the caller's scope and refuses bad questions", async () => {
+  const store = coachStore();
+  const good = { managerId: null, period: "week", question: "Savol" };
+  await withServer(miniApp(access(false, person("MANAGER")), {}, { coachStore: store }), async (base) => {
+    assert.deepEqual((await get(base, "/api/app/coach", signedIn())).body, { own: true, people: [] });
+    assert.equal((await post(base, "/api/app/coach/ask", { ...good, managerId: 8 })).status, 404);
+    assert.equal((await get(base, "/api/app/coach/chat?managerId=8", signedIn())).status, 404);
+    assert.equal((await post(base, "/api/app/coach/clear", { managerId: 8 })).status, 404);
+    for (const over of [{ question: " " }, { question: "x".repeat(1001) }, { question: 5 }, { period: "year" }, { managerId: "7" }]) {
+      assert.equal((await post(base, "/api/app/coach/ask", { ...good, ...over })).status, 400, JSON.stringify(over).slice(0, 40));
+    }
+    assert.equal((await get(base, "/api/app/coach/chat?managerId=x", signedIn())).status, 400);
+  });
+  await withServer(miniApp(access(true, null), {}, { coachStore: store }), async (base) => {
+    assert.equal((await post(base, "/api/app/coach/ask", good)).status, 404, "an administrator without calls of their own");
+    assert.equal((await post(base, "/api/app/coach/ask", { ...good, managerId: 8 })).status, 200);
+  });
+  assert.equal(store.asked.length, 1);
+});
+
+test("a failed answer is not remembered or counted; a second question waits for the first", async (t) => {
+  t.mock.method(console, "error", () => {});
+  let release;
+  const replies = [() => Promise.reject(new Error("429")), () => new Promise((resolve) => { release = resolve; })];
+  const store = coachStore({ chat: () => replies.shift()() });
+  const good = { managerId: null, period: "week", question: "Savol" };
+  await withServer(miniApp(access(false, person("MANAGER")), {}, { coachStore: store }), async (base) => {
+    assert.deepEqual(await post(base, "/api/app/coach/ask", good), { status: 503, body: { error: "ai_unavailable" } });
+    assert.deepEqual((await get(base, "/api/app/coach/chat?managerId=", signedIn())).body, []);
+    assert.equal(store.counted.length, 0);
+    const first = post(base, "/api/app/coach/ask", good);
+    while (!release) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(await post(base, "/api/app/coach/ask", good), { status: 409, body: { error: "busy" } });
+    release("javob");
+    assert.equal((await first).status, 200);
+  });
+});
+
+test("a chat without a Gemini key fails in the app and stays a message in the bot", async (t) => {
+  const key = process.env.GEMINI_API_KEY;
+  t.after(() => { if (key !== undefined) process.env.GEMINI_API_KEY = key; });
+  delete process.env.GEMINI_API_KEY;
+  t.mock.method(console, "error", () => {});
+  const { askGeminiWithHistory, chatWithGemini } = require("../dist/services/aiAnalysis");
+  await assert.rejects(chatWithGemini([], ""), /GEMINI_API_KEY/);
+  assert.match(await askGeminiWithHistory([], ""), /AI/);
+});
+
+test("prompts for the app take its period; the bot's own stay as they were", async (t) => {
+  const { prisma } = require("../dist/config/database");
+  const reads = [];
+  // The client is a proxy: its models can be replaced, not mocked.
+  const { call } = prisma;
+  t.after(() => { prisma.call = call; });
+  prisma.call = { findMany: async ({ where }) => { reads.push(where.startedAt.gte); return []; } };
+  const { buildSupervisorAiPrompt } = require("../dist/bot/supervisorAi");
+  const { buildAiSystemPrompt } = require("../dist/bot/actions/aiCoach");
+  const from = new Date("2026-12-21T19:00:00Z");
+  const app = await buildSupervisorAiPrompt(8, "Lola", "ROP", { from, period: "day" });
+  assert.match(app, /ДАННЫЕ МЕНЕДЖЕРА \(сегодня\)/);
+  assert.match(app, /на языке вопроса/);
+  const bot = await buildSupervisorAiPrompt(8, "Lola", "ROP");
+  assert.match(bot, /ДАННЫЕ МЕНЕДЖЕРА \(последние 7 дней\)/);
+  assert.match(bot, /ВСЕГДА отвечай на РУССКОМ языке/);
+  assert.match(await buildAiSystemPrompt(7, "Aziz", "day", from), /BUGUN/);
+  assert.deepEqual([reads[0], reads[2]], [from, from]);
 });

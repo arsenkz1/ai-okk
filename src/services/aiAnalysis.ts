@@ -152,24 +152,30 @@ export interface GeminiMessage {
   parts: Array<{ text: string }>;
 }
 
+const CHAT_TIMEOUT_MS = 60_000;
+
+/** One turn of a conversation. Throws when there is no answer to show. */
+export async function chatWithGemini(history: GeminiMessage[], systemPrompt: string): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY is not set");
+
+  const model = geminiModel("GEMINI_TEXT_MODEL", "gemini-2.5-flash");
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const response = await withGemini(() =>
+    axios.post(url, { system_instruction: { parts: [{ text: systemPrompt }] }, contents: history }, { timeout: CHAT_TIMEOUT_MS })
+  );
+  const answer = extractGeminiText(response);
+  if (!answer) throw new Error("Gemini returned an empty answer");
+  return answer;
+}
+
+/** The same for the bot, where a failure is a message like any other. */
 export async function askGeminiWithHistory(
   history: GeminiMessage[],
   systemPrompt: string
 ): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return "GEMINI_API_KEY не настроен.";
-
-  const model = geminiModel("GEMINI_TEXT_MODEL", "gemini-2.5-flash");
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-
   try {
-    const response = await withGemini(() =>
-      axios.post(url, {
-        system_instruction: { parts: [{ text: systemPrompt }] },
-        contents: history,
-      })
-    );
-    return extractGeminiText(response) || "Нет ответа от AI.";
+    return await chatWithGemini(history, systemPrompt);
   } catch (err: any) {
     console.error("[Gemini] askGeminiWithHistory error:", err.message);
     return "Ошибка при обращении к AI. Попробуй позже.";

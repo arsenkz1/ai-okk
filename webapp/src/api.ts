@@ -30,7 +30,7 @@ export interface Profile {
 }
 
 /** Mirrors `AppScreen` in src/miniapp/profile.ts. */
-export type AppScreen = "calls" | "rating" | "plans" | "attendance" | "team_attendance" | "salary";
+export type AppScreen = "calls" | "coach" | "rating" | "plans" | "attendance" | "team_attendance" | "salary" | "people" | "phoenix";
 
 export type Period = "day" | "week" | "month";
 
@@ -67,6 +67,8 @@ export type ErrorCode =
   | "forbidden"
   | "invalid"
   | "amo_unavailable"
+  | "ai_unavailable"
+  | "busy"
   | "internal"
   | "network"
   | "outside_telegram";
@@ -80,14 +82,14 @@ export class ApiError extends Error {
 /** The month of amoCRM deals can take a while to list. */
 const REQUEST_TIMEOUT_MS = 60_000;
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
+async function request<T>(path: string, body?: unknown, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
   if (import.meta.env.DEV) {
     const demo = new URLSearchParams(window.location.search).get("demo");
-    if (demo) return (await import("./demo")).demoRequest(demo, path) as Promise<T>;
+    if (demo) return (await import("./demo")).demoRequest(demo, path, body) as Promise<T>;
   }
   if (!initData) throw new ApiError("outside_telegram");
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
     const response = await fetch(`/api/app${path}`, {
       method: body === undefined ? "GET" : "POST",
@@ -110,6 +112,6 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
 
 export const apiGet = <T,>(path: string): Promise<T> => request<T>(path);
 
-export const apiPost = <T = unknown,>(path: string, body: unknown): Promise<T> => request<T>(path, body);
+export const apiPost = <T = unknown,>(path: string, body: unknown, timeoutMs?: number): Promise<T> => request<T>(path, body, timeoutMs);
 
 export const runAction = ({ id, arg }: Pick<Action, "id" | "arg">): Promise<unknown> => request("/actions", { id, arg });

@@ -9,7 +9,7 @@ import { ApiError, type Action, type ErrorCode, type Profile, type Revenue, type
  * this file.
  */
 
-const IN_APP = ["teams", "plans"];
+const IN_APP = ["teams", "plans", "rating_list", "inactivity_status", "managers", "ask", "ask_manager", "rop_ask"];
 
 const action = (id: string, label: string, hint: string | null = null, confirm = false): Action => ({ id, label, hint, confirm, inApp: IN_APP.includes(id) });
 
@@ -18,7 +18,7 @@ const manager: Profile = {
   role: "manager",
   roles: ["manager"],
   team: "Yunusobod jamoasi",
-  screens: ["calls", "attendance", "salary"],
+  screens: ["calls", "coach", "attendance", "salary"],
   sections: [
     {
       id: "reports",
@@ -42,20 +42,12 @@ const admin: Profile = {
   role: "admin",
   roles: ["admin"],
   team: null,
-  screens: ["calls", "rating", "plans", "team_attendance", "salary"],
+  screens: ["calls", "coach", "rating", "plans", "team_attendance", "salary", "people", "phoenix"],
   sections: [
     manager.sections[0],
-    { id: "company", label: "Kompaniya", actions: [action("teams", "Jamoalar", "Barcha jamoalar"), action("plans", "Rejalar", "Barcha rejalar"), action("rop_ask", "Menejer haqida AI-savol"), action("rating_list", "Reyting ro'yxati")] },
-    {
-      id: "phoenix",
-      label: "Feniks",
-      actions: [
-        action("inactivity_status", "Feniks holati", "Feniks vorkeri nega ishlamayapti"),
-        action("inactivity_limit", "Feniks limiti", "Kunlik limit holati, yoqish/o'chirish va sonini belgilash"),
-        action("inactivity_off", "Feniksni to'xtatish", "Feniksga ko'chirishni to'liq to'xtatish (navbat tozalanadi)", true),
-      ],
-    },
-    { id: "users", label: "Foydalanuvchilar", actions: [action("managers", "Menejerlar", "Barcha menejerlar ro'yxati")] },
+    { id: "company", label: "Kompaniya", actions: [action("teams", "Jamoalar", "Barcha jamoalar"), action("plans", "Rejalar", "Barcha rejalar"), action("rop_ask", "Menejer haqida AI-savol"), action("rating_list", "Reyting ro'yxati"), action("sync_stages", "Bosqichlarni sinxronlash")] },
+    { id: "phoenix", label: "Feniks", actions: [action("inactivity_status", "Feniks holati")] },
+    { id: "users", label: "Foydalanuvchilar", actions: [action("managers", "Menejerlar"), action("analyze_deal", "Bitimni tahlil qilish")] },
     { id: "sync", label: "Sinxronizatsiya", actions: [action("sync_managers", "PBX menejerlar", "OnlinePBX dan sinxronlash va Google Sheet yangilash")] },
   ],
 };
@@ -65,7 +57,7 @@ const teamlead: Profile = {
   name: "Karimova Nilufar",
   role: "teamlead",
   roles: ["teamlead"],
-  screens: ["calls", "rating"],
+  screens: ["calls", "coach", "rating", "people"],
   sections: [
     manager.sections[0],
     manager.sections[1],
@@ -220,7 +212,76 @@ function demoAttendance(state: string, path: string): unknown {
   } satisfies TeamMonth;
 }
 
-export function demoRequest(state: string, path: string): Promise<unknown> {
+// --- People and Phoenix ---
+
+let demoOn = true;
+
+const demoPeople = (isAdmin: boolean) => ({
+  can: { manage: isAdmin, rates: true, reports: isAdmin },
+  people: people.filter((person) => isAdmin || person.teamId === 1).map(({ id, name, teamId }) => ({
+    id, name, teamId: id === 7 ? null : teamId, role: id === 2 ? "TEAMLEAD" : id === 4 ? "ROP" : "MANAGER",
+    active: id !== 6, inReports: id !== 4, telegram: id === 5 ? "issued" : id === 7 ? "none" : "linked", amoUserId: 12_695_650 + id, rate: id > 4 ? null : 2_500_000 + id * 250_000,
+  })),
+  teams: [{ id: 1, name: "Yunusobod jamoasi", leadId: 3 }, { id: 2, name: "Chilonzor jamoasi", leadId: 2 }].filter((team) => isAdmin || team.id === 1),
+  admins: isAdmin ? [
+    { telegramUserId: "100000001", name: null, addedBy: null, owner: true },
+    { telegramUserId: "100000002", name: "Saidova Madina", addedBy: "ID 100000001", owner: false },
+  ] : [],
+});
+
+const demoLog = {
+  hasMore: true,
+  changes: [
+    ["phoenix_limit", null, "50", "30"], ["rate", people[0].name, null, "2750000"], ["role", "Karimova Nilufar", "MANAGER", "TEAMLEAD"],
+    ["team", "Zokirov Otabek", "Chilonzor jamoasi", null], ["code", "Tosheva Kamola", null, null], ["phoenix", null, "off", "on"], ["phoenix_sweep", null, null, "41"],
+  ].map(([action, target, before, after], index) => ({
+    id: 100 - index, at: new Date(Date.now() - index * 9_000_000).toISOString(), by: index % 3 === 2 ? "ID 100000001" : "Saidova Madina", source: index % 2 ? "bot" : "app", action, target, before, after,
+  })),
+};
+
+function demoPhoenix(path: string, state: string): unknown {
+  if (path === "/phoenix/switch") {
+    demoOn = !demoOn;
+    return { ok: true };
+  }
+  if (path.startsWith("/phoenix/lead/")) {
+    return { leadId: 48210733, kind: "due_waiting", pipeline: "UZUM", idleDays: 6, dueAt: new Date(Date.now() - 260_000_000).toISOString(), url: "https://example.amocrm.ru/leads/detail/48210733" };
+  }
+  if (path !== "/phoenix") return { ok: true };
+  const isNew = state === "new_office";
+  return {
+    on: demoOn, changedBy: "Saidova Madina", changedAt: new Date(Date.now() - 90_000_000).toISOString(), limit: isNew ? null : 50, limitValue: 50, maxLimit: 100, startLiftsLimit: !demoOn,
+    used: isNew ? 12 : 50, watching: demoOn ? 1_318 : 0, dueNow: demoOn ? 74 : 0, moved24h: 50, failed24h: isNew ? 2 : 0, uncertain: 0, block: !demoOn ? "paused" : isNew ? null : "limit_spent",
+  };
+}
+
+// --- AI coach ---
+
+const demoAnswer = `**Eng zaif joying: og'riqlarni topish** (o'rtacha 3,4 / 10).
+
+So'nggi qo'ng'iroqlarda narxni ehtiyoj aniqlanmasdan oldin aytgansan. Buning o'rniga:
+
+* Avval so'ra: «Farzandingizga ingliz tili **nima uchun** kerak?»
+* Javobdan keyin 2–3 soniya jim tur.
+* Narxni faqat ehtiyoj aytilgandan keyin bog'lab ayt.
+
+Ertaga birinchi 5 qo'ng'iroqda shuni sinab ko'r.`;
+const demoChat: Array<{ from: "me" | "ai"; text: string }> = [];
+
+function demoCoach(path: string, isAdmin: boolean, body: unknown): Promise<unknown> {
+  if (path === "/coach") return Promise.resolve({ own: !isAdmin, people: isAdmin ? people.map(({ id, name }) => ({ id, name })) : [] });
+  if (path === "/coach/ask") {
+    const { question } = body as { question: string };
+    if (question.includes("xato")) return Promise.reject(new ApiError("ai_unavailable"));
+    if (question.includes("kut")) return never;
+    demoChat.push({ from: "me", text: question }, { from: "ai", text: demoAnswer });
+    return Promise.resolve({ restored: question.includes("huquq") });
+  }
+  if (path === "/coach/clear") demoChat.length = 0;
+  return Promise.resolve([...demoChat]);
+}
+
+export function demoRequest(state: string, path: string, body?: unknown): Promise<unknown> {
   const known = ["manager", "teamlead", "admin", "new_office", "fresh", "partial", "slow", "failed", "empty"].includes(state);
   if (state === "loading") return never;
   if (!known) return Promise.reject(new ApiError(state as ErrorCode));
@@ -240,6 +301,12 @@ export function demoRequest(state: string, path: string): Promise<unknown> {
   if (path.startsWith("/rating/")) return Promise.resolve([["Og'riqlarni topish", 3.4], ["Yopish urinishi", 4.9], ["Ehtiyojni aniqlash", 5.8], ["Taqdimot", 7.2], ["Kontekst", 8.6]].map(([label, score]) => ({ label, score, low: Number(score) <= 5 })));
   if (path === "/plans") return Promise.resolve({ ok: true });
   if (path.startsWith("/plans")) return Promise.resolve(demoPlans());
+  if (path.startsWith("/coach")) return demoCoach(path, isAdmin, body);
+  if (path === "/people/code") return Promise.resolve({ code: "483920" });
+  if (path.startsWith("/people/log")) return Promise.resolve(demoLog);
+  if (path === "/people") return Promise.resolve(demoPeople(isAdmin));
+  if (path.startsWith("/people/")) return Promise.resolve({ ok: true });
+  if (path.startsWith("/phoenix")) return Promise.resolve(demoPhoenix(path, state));
   if (path === "/salary") return Promise.resolve({ rate: isAdmin ? null : 4_000_000 });
   if (path.startsWith("/attendance/")) return Promise.resolve(demoAttendance(state, path));
 

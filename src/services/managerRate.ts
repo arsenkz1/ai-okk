@@ -35,10 +35,6 @@ export function leadMaySetRate(ledTeamIds: readonly number[], target: Pick<RateT
   return target.teamId !== null && ledTeamIds.includes(target.teamId);
 }
 
-export async function setManagerFixedRate(managerId: number, amount: number): Promise<void> {
-  await prisma.manager.update({ where: { id: managerId }, data: { fixedMonthlyRate: BigInt(Math.round(amount)) } });
-}
-
 /** Active members with an amoCRM id of the teams a lead runs, for the picker. */
 export async function loadTeamMembersForRate(lead: { id: number; teamId: number | null }): Promise<Array<{ amoUserId: number; name: string }>> {
   const teamIds = await teamIdsLedBy(lead);

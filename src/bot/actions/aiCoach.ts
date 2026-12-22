@@ -80,9 +80,9 @@ export function periodDateRange(period: AiPeriod, now = new Date()): { from: Dat
 export async function buildAiSystemPrompt(
   managerId: number,
   managerName: string,
-  period: AiPeriod = "30days"
+  period: AiPeriod = "30days",
+  from: Date = periodDateRange(period).from,
 ): Promise<string> {
-  const { from } = periodDateRange(period);
   const label = periodLabel(period);
 
   const calls = await prisma.call.findMany({

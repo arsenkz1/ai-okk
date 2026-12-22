@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { Period } from "./api";
 import { Calls } from "./Calls";
+import { Coach } from "./Coach";
 import { formatMoney, formatNumber } from "./format";
 import { CallTiles, Chips, ErrorCard, LoadingCard, PERIODS, Select, Tile, type CallFigures } from "./parts";
 import { ScreenHeader } from "./ScreenHeader";
@@ -209,10 +210,11 @@ interface MemberScreenProps {
 }
 
 function MemberScreen({ member, team, place, period, revenue, onBack }: MemberScreenProps) {
-  const [showCalls, setShowCalls] = useState(false);
-  const closeCalls = useCallback(() => setShowCalls(false), []);
+  const [inner, setInner] = useState<"calls" | "coach" | null>(null);
+  const closeInner = useCallback(() => setInner(null), []);
   const criteria = useApi<Array<{ label: string; score: number; low: boolean }>>(`/rating/${member.id}?period=${period}`);
-  if (showCalls) return <Calls start={{ period, managerId: member.id }} onBack={closeCalls} />;
+  if (inner === "calls") return <Calls start={{ period, managerId: member.id }} onBack={closeInner} />;
+  if (inner === "coach") return <Coach start={member.id} onBack={closeInner} />;
 
   const { plan } = member;
   const amount = typeof revenue === "object" ? revenue?.wonAmount ?? null : null;
@@ -262,7 +264,10 @@ function MemberScreen({ member, team, place, period, revenue, onBack }: MemberSc
           ))}
       </section>
       {member.analyzed > 0 && (
-        <button type="button" className="button" onClick={() => setShowCalls(true)}>Qo'ng'iroqlarini ko'rish</button>
+        <div className="confirm">
+          <button type="button" className="button" onClick={() => setInner("calls")}>Qo'ng'iroqlarini ko'rish</button>
+          <button type="button" className="button button--quiet" onClick={() => setInner("coach")}>AI dan so'rash</button>
+        </div>
       )}
     </main>
   );

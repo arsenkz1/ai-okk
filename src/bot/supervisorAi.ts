@@ -41,14 +41,21 @@ function getStrongAreasRu(criteria: unknown): string[] {
     .map(([, label]) => label);
 }
 
+const PERIOD_LABELS_RU = { day: "сегодня", week: "последние 7 дней", month: "текущий месяц" } as const;
+
 export async function buildSupervisorAiPrompt(
   targetManagerId: number,
   targetManagerName: string,
-  supervisorRole: "TEAMLEAD" | "ROP"
+  supervisorRole: "TEAMLEAD" | "ROP",
+  /** From the Mini App: the chosen period, and answers in the language of the question. */
+  app?: { from: Date; period: keyof typeof PERIOD_LABELS_RU },
 ): Promise<string> {
-  const from = new Date();
-  from.setDate(from.getDate() - 6);
-  from.setHours(0, 0, 0, 0);
+  const from = app?.from ?? new Date();
+  if (!app) {
+    from.setDate(from.getDate() - 6);
+    from.setHours(0, 0, 0, 0);
+  }
+  const period = PERIOD_LABELS_RU[app?.period ?? "week"];
 
   const calls = await prisma.call.findMany({
     where: {
@@ -86,7 +93,7 @@ export async function buildSupervisorAiPrompt(
           );
         })
         .join("\n")
-    : "  Нет проанализированных звонков за последние 7 дней.";
+    : `  Нет проанализированных звонков (${period}).`;
 
   const supervisorLabel = supervisorRole === "ROP" ? "РОП" : "ТимЛид";
 
@@ -99,9 +106,9 @@ export async function buildSupervisorAiPrompt(
 - Ответы лаконичные (3–6 предложений), без воды
 - Если данных мало — честно скажи об этом
 - НЕ используй приветствия (Здравствуйте, Привет и т.д.)
-- ВСЕГДА отвечай на РУССКОМ языке
+- ${app ? "Отвечай на языке вопроса: на узбекский вопрос — по-узбекски латиницей, на русский — по-русски" : "ВСЕГДА отвечай на РУССКОМ языке"}
 
-ДАННЫЕ МЕНЕДЖЕРА (последние 7 дней):
+ДАННЫЕ МЕНЕДЖЕРА (${period}):
 Имя: ${targetManagerName}
 Проанализировано звонков: ${calls.length}
 Средний балл: ${avgStr}/100

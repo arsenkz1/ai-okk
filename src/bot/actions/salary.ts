@@ -5,9 +5,9 @@ import {
   getManagerFixedRate,
   leadMaySetRate,
   loadTeamMembersForRate,
-  setManagerFixedRate,
   teamIdsLedBy,
 } from "../../services/managerRate";
+import { changePerson } from "../../services/administration";
 import { parsePlanAmount } from "../../services/salesPlan";
 import { calculateSalary } from "../../services/salaryCalculator";
 import { isLinkedAs, type Access } from "../access";
@@ -249,7 +249,7 @@ async function applyRate(ctx: ActionContext, scope: "admin" | "teamlead"): Promi
       return;
     }
   }
-  await setManagerFixedRate(target.id, amount);
+  await changePerson(target.id, { rate: amount }, { telegramUserId: ctx.telegramUserId, source: "bot" });
   await ctx.bot.sendMessage(ctx.chatId, `${bold(escapeHtml(target.name))} uchun fikslangan stavka: ${formatMoney(amount)} so'm/oy.`, { parse_mode: "HTML" });
 }
 

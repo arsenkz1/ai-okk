@@ -2,9 +2,12 @@ import { useCallback, useState, type ComponentType } from "react";
 import type { AppScreen, ErrorCode, Profile } from "./api";
 import { ERRORS } from "./errors";
 import { Calls } from "./Calls";
+import { Coach } from "./Coach";
 import { chatSections, Home } from "./Home";
 import { MyAttendance } from "./MyAttendance";
 import logo from "./qadam-logo.webp";
+import { People } from "./People";
+import { Phoenix } from "./Phoenix";
 import { Plans } from "./Plans";
 import { Rating } from "./Rating";
 import { Salary } from "./Salary";
@@ -22,11 +25,14 @@ export function App() {
 
 const SCREENS: Record<AppScreen, ComponentType<{ onBack: () => void }>> = {
   calls: Calls,
+  coach: Coach,
   rating: Rating,
   plans: Plans,
   attendance: MyAttendance,
   team_attendance: TeamAttendance,
   salary: Salary,
+  people: People,
+  phoenix: Phoenix,
 };
 
 function Screens({ profile }: { profile: Profile }) {

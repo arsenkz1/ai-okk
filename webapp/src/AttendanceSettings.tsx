@@ -1,34 +1,12 @@
 import { useState } from "react";
-import { apiPost } from "./api";
 import type { Office, TeamMonth } from "./attendance";
-import { errorText } from "./errors";
 import { currentPosition } from "./telegram";
+import { useSave } from "./useSave";
 
 interface AttendanceSettingsProps {
   offices: Office[];
   settings: TeamMonth["settings"];
   onChanged: () => Promise<void>;
-}
-
-/** Runs one change at a time and says how it went. */
-function useSave(onChanged: () => Promise<void>) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const save = async (path: string, body: unknown): Promise<boolean> => {
-    setBusy(true);
-    setError(null);
-    try {
-      await apiPost(path, body);
-      await onChanged();
-      return true;
-    } catch (failure) {
-      setError(errorText(failure));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, setError, save };
 }
 
 export function AttendanceSettings({ offices, settings, onChanged }: AttendanceSettingsProps) {
