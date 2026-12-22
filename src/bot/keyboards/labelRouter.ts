@@ -5,7 +5,7 @@ import { helpTextFor } from "../actions/help";
 import { allActions, CANCEL_LABEL, SECTIONS, visibleActions, type SectionDefinition } from "../actions/registry";
 import { pendingInput, type PendingInputService } from "../pendingInput";
 import { mainMenuMarkup } from "./mainMenu";
-import { EMPTY_SECTION_TEXT, sectionKeyboard, sectionTitle } from "./menuCallbacks";
+import { sectionView } from "./menuCallbacks";
 
 /**
  * Turns the text of a reply-keyboard button back into what it stands for.
@@ -64,10 +64,6 @@ export async function handleLabelHit(
     await bot.sendMessage(chatId, helpTextFor(access), { reply_markup: mainMenuMarkup(access) });
     return;
   }
-  const keyboard = await sectionKeyboard(access, hit.section, userId);
-  if (keyboard.inline_keyboard.length === 0) {
-    await bot.sendMessage(chatId, `${sectionTitle(hit.section)}\n${EMPTY_SECTION_TEXT}`, { parse_mode: "HTML" });
-    return;
-  }
-  await bot.sendMessage(chatId, sectionTitle(hit.section), { parse_mode: "HTML", reply_markup: keyboard });
+  const { text, keyboard } = await sectionView(access, hit.section, userId);
+  await bot.sendMessage(chatId, text, { parse_mode: "HTML", ...(keyboard.inline_keyboard.length > 0 ? { reply_markup: keyboard } : {}) });
 }

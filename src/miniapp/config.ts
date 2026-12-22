@@ -21,8 +21,10 @@ export function webAppUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   return domain ? `https://${domain}${WEBAPP_PATH}` : null;
 }
 
+const isOn = (value: string | undefined): boolean => ENABLED_VALUES.has((value ?? "").trim().toLowerCase());
+
 export function webAppEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return ENABLED_VALUES.has((env.WEBAPP_ENABLED ?? "").trim().toLowerCase());
+  return isOn(env.WEBAPP_ENABLED);
 }
 
 /**
@@ -38,4 +40,17 @@ export function webAppEnabledFor(access: Access, env: NodeJS.ProcessEnv = proces
   if (!webAppEnabled(env) || access.roles.size === 0) return false;
   const roles = rolloutRoles(env);
   return roles === null || hasRole(access, ...roles);
+}
+
+/**
+ * `BOT_MENU_IN_APP`: the bot's menu drops the buttons the app has screens for.
+ * Only for people who can open the app, so nobody is left without either.
+ */
+export function menuMovedToApp(access: Access, env: NodeJS.ProcessEnv = process.env): boolean {
+  return isOn(env.BOT_MENU_IN_APP) && webAppUrl(env) !== null && webAppEnabledFor(access, env);
+}
+
+/** `BOT_COMMANDS_IN_APP`: the next stage, the commands of those buttons go too. Does nothing on its own. */
+export function commandsMovedToApp(access: Access, env: NodeJS.ProcessEnv = process.env): boolean {
+  return isOn(env.BOT_COMMANDS_IN_APP) && menuMovedToApp(access, env);
 }

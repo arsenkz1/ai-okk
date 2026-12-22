@@ -1,7 +1,10 @@
 import { hasRole, type Access } from "../access";
 import { awaitingCode } from "../state";
 import { syncCommandMenu } from "../commandMenu";
+import { commandsMovedToApp, menuMovedToApp } from "../../miniapp/config";
+import { APP_BUTTON_TEXT } from "../../miniapp/menuButton";
 import { keyboardsEnabledFor, mainMenuMarkup, mainMenuSections } from "../keyboards/mainMenu";
+import { commandHasMoved, hasMovedToApp } from "../keyboards/menuActions";
 import { allActions, defineAction, isAllowed, visibleActions } from "./registry";
 import type { ActionDefinition } from "./types";
 
@@ -13,6 +16,9 @@ import type { ActionDefinition } from "./types";
 export const UNLINKED_HELP_TEXT = `ℹ️ Botga kirish uchun /start kiriting va ko'rsatmalarni bajaring.`;
 export const COMMAND_ONLY_HEADER = "Faqat buyruq bilan:";
 export const KEYBOARD_HINT = "Pastdagi menyu tugmalari shu buyruqlarni ochadi.";
+export const APP_MARK = " (ilovada)";
+export const APP_HINT = `«ilovada» deb belgilanganlari «${APP_BUTTON_TEXT}» tugmasida ham bor.`;
+export const START_APP_HINT = `Qolgan bo'limlar «${APP_BUTTON_TEXT}» tugmasida, xabar yozish maydoni yonida.`;
 
 export function helpHeader(access: Access): string {
   if (access.isAdmin) return "🔑 Administrator buyruqlari";
@@ -25,13 +31,14 @@ function buttonNames(action: ActionDefinition): string {
   return action.variants?.length ? action.variants.map((variant) => variant.label).join(", ") : action.label;
 }
 
-/** `/cmd - description` for each command the action answers to. */
-export function commandLines(action: ActionDefinition, keyboards: boolean): string[] {
+/** `/cmd - description` for each command the action answers to, and where else to find it. */
+export function commandLines(action: ActionDefinition, keyboards: boolean, inApp = false): string[] {
   const command = action.command;
   if (!command) return [];
   const lines = command.menu
     ? command.menu.map((entry) => `/${entry.command} - ${entry.description}`)
     : [`${command.usage} - ${command.description}`];
+  if (inApp) return lines.map((line) => line + APP_MARK);
   if (keyboards && !action.commandOnly) lines[0] += ` (tugma: ${buttonNames(action)})`;
   return lines;
 }
@@ -44,18 +51,28 @@ export function helpTextFor(access: Access, keyboards: boolean = keyboardsEnable
   if (access.roles.size === 0) return UNLINKED_HELP_TEXT;
 
   const lines: string[] = [helpHeader(access), ""];
-  if (keyboards) lines.push(KEYBOARD_HINT, "");
+  const moved = keyboards && menuMovedToApp(access);
+  const hints = [
+    ...(keyboards ? [KEYBOARD_HINT] : []),
+    // Commands that are gone are not listed, so there is nothing to mark.
+    ...(commandsMovedToApp(access) ? [START_APP_HINT] : moved ? [APP_HINT] : []),
+  ];
+  if (hints.length > 0) lines.push(...hints, "");
 
   for (const section of mainMenuSections(access)) {
-    const actions = visibleActions(access, section.id).filter((action) => action.command && !action.helpHidden);
+    const actions = visibleActions(access, section.id).filter((action) => action.command && !action.helpHidden && !commandHasMoved(action, access));
     if (actions.length === 0) continue;
     lines.push(`${section.label}:`);
-    for (const action of actions) lines.push(...commandLines(action, keyboards));
+    for (const action of actions) {
+      // A conditional button has no section left to appear in: only its command is named.
+      const hasButton = keyboards && !(moved && action.showWhen);
+      lines.push(...commandLines(action, hasButton, moved && hasMovedToApp(action, access)));
+    }
     lines.push("");
   }
 
   const commandOnly = allActions().filter((action) => (
-    action.commandOnly && action.command && !action.helpHidden && isAllowed(action, access)
+    action.commandOnly && action.command && !action.helpHidden && isAllowed(action, access) && !commandHasMoved(action, access)
   ));
   if (commandOnly.length > 0) {
     lines.push(COMMAND_ONLY_HEADER);
@@ -69,10 +86,10 @@ export const START_ADMIN_TEXT = `👋 Salom, Admin!\n\nBarcha buyruqlarni ko'ris
 export const START_CODE_PROMPT_TEXT =
   `👋 Salom!\n\nBoshlash uchun 6 xonali kodni kiriting.\nUni menejerlar jadvalidan topishingiz mumkin (rahbaringizdan so'rang).`;
 
-export function startManagerText(name: string, keyboards: boolean): string {
+export function startManagerText(name: string, keyboards: boolean, menuInApp = false): string {
   // With the keyboard on screen the greeting points at it; without it the
   // historical command list stays.
-  if (keyboards) return `👋 Salom, ${name}!\n\nPastdagi menyudan kerakli bo'limni tanlang.\nBarcha buyruqlar: /help`;
+  if (keyboards) return `👋 Salom, ${name}!\n\nPastdagi menyudan kerakli bo'limni tanlang.\n${menuInApp ? `${START_APP_HINT}\n` : ""}Barcha buyruqlar: /help`;
   return (
     `👋 Salom, ${name}!\n\n` +
     `📊 Hisobotlar:\n` +
@@ -95,8 +112,9 @@ export function startManagerText(name: string, keyboards: boolean): string {
  * without a link gets the admin greeting; anyone else is asked for a code.
  */
 export function startReply(access: Access, keyboards: boolean = keyboardsEnabledFor(access)): { text: string; awaitCode: boolean } {
-  if (access.manager) return { text: startManagerText(access.manager.name, keyboards), awaitCode: false };
-  if (access.isAdmin) return { text: START_ADMIN_TEXT, awaitCode: false };
+  const menuInApp = keyboards && menuMovedToApp(access);
+  if (access.manager) return { text: startManagerText(access.manager.name, keyboards, menuInApp), awaitCode: false };
+  if (access.isAdmin) return { text: menuInApp ? `${START_ADMIN_TEXT}\n${START_APP_HINT}` : START_ADMIN_TEXT, awaitCode: false };
   return { text: START_CODE_PROMPT_TEXT, awaitCode: true };
 }
 

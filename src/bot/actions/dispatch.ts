@@ -2,6 +2,7 @@ import type TelegramBot from "node-telegram-bot-api";
 import { resolveAccess, type Access } from "../access";
 import { claimUpdate } from "../dedupe";
 import { cancelKeyboard } from "../keyboards/cancel";
+import { appInlineButton, commandHasMoved, OPEN_APP_LABEL } from "../keyboards/menuActions";
 import { pendingInput as defaultPendingInput, type PendingInputService } from "../pendingInput";
 import { summarizeError } from "../../services/errorSummary";
 import { getAction, isAllowed } from "./registry";
@@ -26,6 +27,8 @@ export function configureDispatch(overrides: Partial<typeof dispatchDeps>): void
 export const NOT_LINKED_TEXT = "❌ Siz avtorizatsiya qilinmagansiz.\n/start kiriting va 6 xonali kodingizni yuboring.";
 export const DEACTIVATED_TEXT = "❌ Hisobingiz deaktivlashtirilgan. Administratorga murojaat qiling.";
 export const NO_RIGHTS_TEXT = "❌ Sizda bu buyruq uchun huquq yo'q.";
+
+export const COMMAND_IN_APP_TEXT = "Bu buyruq ilovaga ko'chdi.";
 
 export function denialText(action: ActionDefinition, access: Access): string {
   const custom = typeof action.denyText === "function" ? action.denyText(access) : action.denyText;
@@ -95,6 +98,13 @@ export async function runCommand(
   const action = getAction(actionId);
   const telegramUserId = String(msg.from!.id);
   const access = await dispatchDeps.resolveAccess(telegramUserId);
+  // Telegram refuses Mini App buttons outside private chats, so a group keeps the command.
+  const app = msg.chat.type === "private" && commandHasMoved(action, access) ? appInlineButton(OPEN_APP_LABEL) : null;
+  if (app) {
+    console.log(`[BotMenu] moved action=${action.id} source=command roles=${rolesOf(access)}`);
+    await bot.sendMessage(msg.chat.id, COMMAND_IN_APP_TEXT, { reply_markup: { inline_keyboard: [[app]] } });
+    return;
+  }
   await execute(action, {
     bot,
     chatId: msg.chat.id,

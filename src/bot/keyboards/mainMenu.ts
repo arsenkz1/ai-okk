@@ -3,6 +3,7 @@ import { prisma } from "../../config/database";
 import { summarizeError } from "../../services/errorSummary";
 import { hasRole, resolveAccess, type Access, type BotRole } from "../access";
 import { SECTIONS, visibleActions, type SectionDefinition } from "../actions/registry";
+import { menuActions } from "./menuActions";
 
 /**
  * The persistent reply keyboard: one button per section the user may open.
@@ -39,7 +40,10 @@ export function keyboardsEnabledFor(access: Access, env: NodeJS.ProcessEnv = pro
   return rollout === null || hasRole(access, ...rollout);
 }
 
-/** Sections this user may open, in menu order; empty sections are hidden. */
+/**
+ * Sections this user may open, in menu order; empty sections are hidden. The
+ * help and the Mini App are built from these; the keyboard may show fewer.
+ */
 export function mainMenuSections(access: Access): SectionDefinition[] {
   return SECTIONS.filter((section) => (
     (section.roles.length === 0 || hasRole(access, ...section.roles))
@@ -48,10 +52,12 @@ export function mainMenuSections(access: Access): SectionDefinition[] {
 }
 
 export function buildMainMenu(access: Access): TelegramBot.ReplyKeyboardMarkup {
-  const sections = mainMenuSections(access);
+  // A section whose buttons are all in the app is not worth a button here; one
+  // left with nothing but a conditional button could open empty.
+  const sections = mainMenuSections(access).filter((section) => menuActions(access, section.id).some((action) => !action.showWhen));
   // Checking in is a daily tap, so it gets a button of its own. For someone
   // who can do nothing else there, the section would only repeat it.
-  const attendance = visibleActions(access, "attendance");
+  const attendance = menuActions(access, "attendance");
   const checkIn = attendance.find((action) => action.id === "keldim");
   const body = sections.filter((section) => (
     section.id !== "help" && !(section.id === "attendance" && checkIn && attendance.length === 1)

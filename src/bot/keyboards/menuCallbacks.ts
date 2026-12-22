@@ -3,11 +3,12 @@ import { summarizeError } from "../../services/errorSummary";
 import { bold, escapeHtml } from "../../services/performanceReport";
 import { resolveAccess as resolveAccessFromDb, type Access } from "../access";
 import { needsMoreArgs, runFromCallback } from "../actions/dispatch";
-import { getAction, SECTIONS, visibleActions, type SectionDefinition } from "../actions/registry";
+import { getAction, SECTIONS, type SectionDefinition } from "../actions/registry";
 import type { ActionDefinition, SectionId } from "../actions/types";
 import { claimCallback as claimCallbackInRedis, claimCallbackAction as claimCallbackActionInRedis } from "../dedupe";
 import { pendingInput } from "../pendingInput";
 import { dashboardInlineButton } from "./dashboard";
+import { appInlineButton, menuActions, OPEN_APP_LABEL, sectionHasMoved } from "./menuActions";
 
 /**
  * Inline buttons of the menu: `m:<action>[:<arg>]`, `m:sec:<section>`,
@@ -62,10 +63,11 @@ export const confirmCallback = (actionId: string, decision: "yes" | "no", arg?: 
 );
 
 const BUTTONS_PER_ROW = 2;
+export const REST_IN_APP_LABEL = "Qolgani ilovada";
 
 export async function sectionKeyboard(access: Access, section: SectionDefinition, userId?: number): Promise<TelegramBot.InlineKeyboardMarkup> {
   const buttons: TelegramBot.InlineKeyboardButton[] = [];
-  for (const action of visibleActions(access, section.id)) {
+  for (const action of menuActions(access, section.id)) {
     // A conditional button needs to know who is looking; without a user it stays hidden.
     if (action.showWhen && (userId === undefined || !(await action.showWhen({ userId, access })))) continue;
     if (action.variants) {
@@ -78,6 +80,8 @@ export async function sectionKeyboard(access: Access, section: SectionDefinition
   // The admin dashboard heads the reports section: a Mini App, not an action.
   if (section.id === "reports" && access.isAdmin) rows.push([dashboardInlineButton()]);
   for (let index = 0; index < buttons.length; index += BUTTONS_PER_ROW) rows.push(buttons.slice(index, index + BUTTONS_PER_ROW));
+  const app = sectionHasMoved(access, section.id) ? appInlineButton(rows.length > 0 ? REST_IN_APP_LABEL : OPEN_APP_LABEL) : null;
+  if (app) rows.push([app]);
   return { inline_keyboard: rows };
 }
 
@@ -86,6 +90,18 @@ export function sectionTitle(section: SectionDefinition): string {
 }
 
 export const EMPTY_SECTION_TEXT = "Bu bo'limda siz uchun buyruqlar yo'q.";
+export const SECTION_IN_APP_TEXT = "Bu bo'lim ilovaga ko'chdi.";
+
+/** What a tap on a section shows, from the keyboard or from an older message. */
+export async function sectionView(access: Access, section: SectionDefinition, userId?: number): Promise<{ text: string; keyboard: TelegramBot.InlineKeyboardMarkup }> {
+  const keyboard = await sectionKeyboard(access, section, userId);
+  const buttons = keyboard.inline_keyboard.flat();
+  const title = sectionTitle(section);
+  if (buttons.length === 0) return { text: `${title}\n${EMPTY_SECTION_TEXT}`, keyboard };
+  // Nothing to run here any more, only the way into the app.
+  if (buttons.length === 1 && buttons[0].text === OPEN_APP_LABEL) return { text: `${title}\n${SECTION_IN_APP_TEXT}`, keyboard };
+  return { text: title, keyboard };
+}
 
 export function confirmKeyboard(action: ActionDefinition, arg?: string): TelegramBot.InlineKeyboardMarkup {
   return {
@@ -154,9 +170,9 @@ export function registerMenuCallbackHandler(bot: MenuBot, dependencies: Partial<
 
       if (parsed.kind === "section") {
         const section = SECTIONS.find((candidate) => candidate.id === parsed.sectionId)!;
-        const keyboard = await sectionKeyboard(access, section, query.from.id);
+        const { text, keyboard } = await sectionView(access, section, query.from.id);
         await answer();
-        await bot.editMessageText(keyboard.inline_keyboard.length ? sectionTitle(section) : `${sectionTitle(section)}\n${EMPTY_SECTION_TEXT}`, {
+        await bot.editMessageText(text, {
           chat_id: chatId, message_id: message.message_id, parse_mode: "HTML", reply_markup: keyboard,
         });
         return;

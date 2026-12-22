@@ -5,6 +5,7 @@ import { summarizeError } from "../services/errorSummary";
 import { resolveAccess, type Access } from "./access";
 import { allActions, getAction, isAllowed, SECTIONS } from "./actions/registry";
 import type { ActionDefinition, MenuCommand } from "./actions/types";
+import { commandHasMoved } from "./keyboards/menuActions";
 
 /**
  * Telegram's "/" menu, per chat and per role.
@@ -35,7 +36,7 @@ export function commandMenuFor(access: Access): MenuCommand[] {
   const actions = access.roles.size === 0
     ? [getAction("start"), getAction("help")]
     : allActions()
-      .filter((action) => action.command && !action.commandOnly && isAllowed(action, access))
+      .filter((action) => action.command && !action.commandOnly && isAllowed(action, access) && !commandHasMoved(action, access))
       .sort((left, right) => (sectionOrder.get(left.section) ?? 0) - (sectionOrder.get(right.section) ?? 0));
 
   const seen = new Set<string>();
