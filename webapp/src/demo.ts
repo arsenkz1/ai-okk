@@ -3,13 +3,15 @@ import { ApiError, type Action, type ErrorCode, type Profile, type Revenue, type
 
 /**
  * Development only: `npm run dev:webapp`, then `/app/?demo=<state>`:
- * `manager`, `admin`, `new_office` (attendance not set up yet), `fresh` (first day, nothing yet), `partial` (OnlinePBX
+ * `manager`, `teamlead`, `admin`, `new_office` (attendance not set up yet), `fresh` (first day, nothing yet), `partial` (OnlinePBX
  * and amoCRM are down), `slow` (numbers still loading), `failed` (numbers did
  * not load), `empty`, `loading`, or an error code. The production build drops
  * this file.
  */
 
-const action = (id: string, label: string, hint: string | null = null, confirm = false): Action => ({ id, label, hint, confirm });
+const IN_APP = ["teams", "plans"];
+
+const action = (id: string, label: string, hint: string | null = null, confirm = false): Action => ({ id, label, hint, confirm, inApp: IN_APP.includes(id) });
 
 const manager: Profile = {
   name: "Abdurahmonov Muhammadyusuf Shohjahon o'g'li",
@@ -29,7 +31,6 @@ const manager: Profile = {
         action("errors", "Xatolar", "So'nggi 30 kunlik eng ko'p xatolar"),
         action("deal", "Bitim", "Bitim bo'yicha ma'lumotnoma"),
         action("my_stats", "Mening statistikam", "Qo'ng'iroq/tushum/reja hisobotim"),
-        action("salary", "Maosh kalkulyatori", "Maoshni hisoblash: kunlar, reja va fakt bo'yicha (taxminiy fakt ham mumkin)"),
       ],
     },
     { id: "ai", label: "AI-murabbiy", actions: [action("ask", "Boshlash (30 kun)", "AI-murabbiy: so'nggi 30 kun")] },
@@ -41,10 +42,10 @@ const admin: Profile = {
   role: "admin",
   roles: ["admin"],
   team: null,
-  screens: ["calls", "team_attendance", "salary"],
+  screens: ["calls", "rating", "plans", "team_attendance", "salary"],
   sections: [
     manager.sections[0],
-    { id: "company", label: "Kompaniya", actions: [action("teams", "Jamoalar", "Barcha jamoalar"), action("plans", "Rejalar", "Barcha rejalar")] },
+    { id: "company", label: "Kompaniya", actions: [action("teams", "Jamoalar", "Barcha jamoalar"), action("plans", "Rejalar", "Barcha rejalar"), action("rop_ask", "Menejer haqida AI-savol"), action("rating_list", "Reyting ro'yxati")] },
     {
       id: "phoenix",
       label: "Feniks",
@@ -56,6 +57,19 @@ const admin: Profile = {
     },
     { id: "users", label: "Foydalanuvchilar", actions: [action("managers", "Menejerlar", "Barcha menejerlar ro'yxati")] },
     { id: "sync", label: "Sinxronizatsiya", actions: [action("sync_managers", "PBX menejerlar", "OnlinePBX dan sinxronlash va Google Sheet yangilash")] },
+  ],
+};
+
+const teamlead: Profile = {
+  ...manager,
+  name: "Karimova Nilufar",
+  role: "teamlead",
+  roles: ["teamlead"],
+  screens: ["calls", "rating"],
+  sections: [
+    manager.sections[0],
+    manager.sections[1],
+    { id: "team", label: "Jamoa", actions: [action("team_add", "Jamoaga biriktirish"), action("ask_manager", "Jamoa menejeri haqida AI-savol")] },
   ],
 };
 
@@ -86,6 +100,31 @@ const company: Summary = {
 
 const never = new Promise<never>(() => undefined);
 
+// --- Rating and plans ---
+
+function demoRating(isAdmin: boolean) {
+  const members = people.filter((person) => isAdmin || person.teamId === 1).map(({ id, name, teamId }) => ({
+    id, name, teamId,
+    calls: { total: 214 - id * 23, connected: 150 - id * 17, talkSeconds: 33_000 - id * 2_900 },
+    analyzed: id === 7 ? 0 : 31 - id * 3,
+    avgScore: id === 7 ? null : 44 + ((id * 13) % 45),
+    plan: id === 6 ? null : { target: 85_000_000, achieved: 9_600_000 * (id + 3), percent: Math.round((9_600_000 * (id + 3)) / 850_000) },
+  }));
+  const teams = [{ id: 1, name: "Yunusobod jamoasi", lead: "Karimova Nilufar" }, { id: 2, name: "Chilonzor jamoasi", lead: null }]
+    .filter((team) => isAdmin || team.id === 1)
+    .map((team, index) => ({
+      ...team, members: members.filter((member) => member.teamId === team.id).length,
+      calls: { total: 512 - index * 90, connected: 390 - index * 60, talkSeconds: 88_000 }, analyzed: 84 - index * 20, avgScore: 66 - index * 4,
+      plan: { target: 340_000_000, achieved: 214_000_000 + index * 40_000_000, percent: 63 + index * 12 }, weakAreas: company.weakAreas.map((area) => ({ ...area, calls: Math.round(area.calls / 3) })),
+    }));
+  return { scope: isAdmin ? "company" : "team", members, teams };
+}
+
+const demoPlans = () => people.map(({ id, name, teamId, team }) => ({
+  managerId: id, name, teamId, team,
+  target: id > 5 ? null : 85_000_000, achieved: id > 5 ? null : 9_600_000 * (id + 3), previous: id === 7 ? null : 80_000_000,
+}));
+
 // --- Calls ---
 
 const deals = ["Akbarov Sardor, ingliz tili kursi", null, "Mirzayeva Gulnora Baxtiyorovna, IT-kurs, kechki guruh", "Tolipov J."];
@@ -100,8 +139,10 @@ const demoCall = (index: number, isAdmin: boolean) => ({
 });
 
 function demoCalls(path: string, isAdmin: boolean) {
-  const limit = Number(new URLSearchParams(path.split("?")[1]).get("limit"));
-  const calls = Array.from({ length: 41 }, (_, index) => demoCall(index, isAdmin));
+  const query = new URLSearchParams(path.split("?")[1]);
+  const limit = Number(query.get("limit"));
+  const name = people.find((person) => person.id === Number(query.get("managerId")))?.name;
+  const calls = Array.from({ length: 41 }, (_, index) => demoCall(index, isAdmin)).filter((call) => !name || call.manager === name);
   if (path.includes("sort=score")) calls.sort((left, right) => left.score - right.score);
   return {
     scope: isAdmin ? "company" : "own",
@@ -180,18 +221,25 @@ function demoAttendance(state: string, path: string): unknown {
 }
 
 export function demoRequest(state: string, path: string): Promise<unknown> {
-  const known = ["manager", "admin", "new_office", "fresh", "partial", "slow", "failed", "empty"].includes(state);
+  const known = ["manager", "teamlead", "admin", "new_office", "fresh", "partial", "slow", "failed", "empty"].includes(state);
   if (state === "loading") return never;
   if (!known) return Promise.reject(new ApiError(state as ErrorCode));
 
   const isAdmin = state === "admin" || state === "new_office";
-  if (path === "/me") return Promise.resolve(state === "empty" ? { ...manager, screens: [], sections: [] } : isAdmin ? admin : manager);
+  if (path === "/me") return Promise.resolve(state === "empty" ? { ...manager, screens: [], sections: [] } : isAdmin ? admin : state === "teamlead" ? teamlead : manager);
   if (path === "/actions") return Promise.resolve({ ok: true });
   if (state === "slow") return never;
   if (state === "failed") return Promise.reject(new ApiError("network"));
 
   if (path.startsWith("/calls?")) return Promise.resolve(demoCalls(path, isAdmin));
   if (path.startsWith("/calls/")) return Promise.resolve(demoReview(Number(path.split("/")[2])));
+  if (path.startsWith("/rating/revenue")) {
+    return Promise.resolve(people.map(({ id }) => ({ managerId: id, wonCount: id === 6 ? null : 9 - id, wonAmount: id === 6 ? null : 61_400_000 - id * 7_300_000 })));
+  }
+  if (path.startsWith("/rating?")) return Promise.resolve(demoRating(isAdmin));
+  if (path.startsWith("/rating/")) return Promise.resolve([["Og'riqlarni topish", 3.4], ["Yopish urinishi", 4.9], ["Ehtiyojni aniqlash", 5.8], ["Taqdimot", 7.2], ["Kontekst", 8.6]].map(([label, score]) => ({ label, score, low: Number(score) <= 5 })));
+  if (path === "/plans") return Promise.resolve({ ok: true });
+  if (path.startsWith("/plans")) return Promise.resolve(demoPlans());
   if (path === "/salary") return Promise.resolve({ rate: isAdmin ? null : 4_000_000 });
   if (path.startsWith("/attendance/")) return Promise.resolve(demoAttendance(state, path));
 

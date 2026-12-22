@@ -84,6 +84,7 @@ body {
 h1,
 h2,
 p,
+ol,
 ul,
 dl,
 dd {
@@ -91,6 +92,7 @@ dd {
   padding: 0;
 }
 
+ol,
 ul {
   list-style: none;
 }
@@ -477,6 +479,10 @@ button:focus-visible {
   padding: var(--space-4);
 }
 
+.rank__bar i {
+  display: block;
+}
+
 .bars li {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -843,6 +849,51 @@ input[type="checkbox"] {
 .texts li + li {
   padding-top: var(--space-3);
   border-top: 1px solid var(--border);
+}
+
+/* --- Rating and plans --- */
+
+.rank {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-2);
+}
+
+.rank__place {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank__value {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank__bar {
+  grid-column: 2 / -1;
+}
+
+.months {
+  padding: 0 var(--space-3);
+}
+
+.months .calendar__head {
+  margin: 0;
+}
+
+.totals {
+  padding: var(--space-4);
+}
+
+.totals dt {
+  color: var(--muted);
+}
+
+.totals dd {
+  font-weight: 600;
+  text-align: right;
 }
 
 /* --- Attendance --- */

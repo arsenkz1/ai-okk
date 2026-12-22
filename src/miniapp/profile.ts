@@ -1,4 +1,4 @@
-import type { Access, BotRole } from "../bot/access";
+import { hasRole, type Access, type BotRole } from "../bot/access";
 import { canUseCalculator } from "../bot/actions/salary";
 import { canManageAttendance } from "../bot/handlers/attendance";
 import { visibleActions } from "../bot/actions/registry";
@@ -26,10 +26,20 @@ export interface AppAction {
   hint: string | null;
   /** The bot will ask "Ha / Yo'q" before doing it. */
   confirm: boolean;
+  /** The app has a screen for the same thing, so it does not list the action. */
+  inApp: boolean;
 }
 
+/** Bot actions the screens replace. They stay in the bot, and may still be started from the app. */
+const IN_APP: ReadonlySet<string> = new Set([
+  "keldim", "davomat",
+  "team", "team_rating", "team_mistakes", "team_manager",
+  "teams", "all_rating", "all_mistakes", "rop_team_rating", "rop_team_mistakes", "rop_manager",
+  "set_plan", "plans",
+]);
+
 /** Screens drawn by the app itself. */
-export type AppScreen = "calls" | "attendance" | "team_attendance" | "salary";
+export type AppScreen = "calls" | "rating" | "plans" | "attendance" | "team_attendance" | "salary";
 
 export interface AppProfile {
   name: string;
@@ -47,21 +57,27 @@ function hintFor(label: string, description: string | undefined): string | null 
 
 function appActions(action: ActionDefinition): AppAction[] {
   const { id, label, command, dangerous = false } = action;
-  if (!action.variants) return [{ id, label, hint: hintFor(label, command?.description), confirm: dangerous }];
+  const shared = { confirm: dangerous, inApp: IN_APP.has(id) };
+  if (!action.variants) return [{ id, label, hint: hintFor(label, command?.description), ...shared }];
   return action.variants.map(({ label: variantLabel, arg }) => {
     // Each variant is also a command of its own: /ask_kun, /rating_off.
     const own = command?.menu?.find((entry) => (arg ? entry.command.endsWith(`_${arg}`) : entry.command === id));
-    return { id, arg, label: variantLabel, hint: hintFor(variantLabel, own?.description ?? command?.description), confirm: dangerous };
+    return { id, arg, label: variantLabel, hint: hintFor(variantLabel, own?.description ?? command?.description), ...shared };
   });
 }
 
 /** Highest first: the one shown under the name. */
 const ROLE_ORDER: readonly BotRole[] = ["admin", "rop", "teamlead", "manager"];
 
+/** The same people as /set_plan. */
+export const canManagePlans = (access: Access): boolean => hasRole(access, "admin", "rop");
+
 function screensFor(access: Access): AppScreen[] {
   const attendance = mainMenuSections(access).some((section) => section.id === "attendance");
   return [
     "calls",
+    ...(hasRole(access, "admin", "rop", "teamlead") ? ["rating" as const] : []),
+    ...(canManagePlans(access) ? ["plans" as const] : []),
     ...(attendance && canManageAttendance(access) ? ["team_attendance" as const] : []),
     ...(attendance && access.roles.has("manager") ? ["attendance" as const] : []),
     ...(canUseCalculator(access) ? ["salary" as const] : []),

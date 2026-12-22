@@ -23,7 +23,10 @@ export interface PerformanceRange {
 
 /** Start/end of the Almaty calendar month a moment falls into, as UTC instants. */
 export function almatyMonthRange(now: Date): PerformanceRange {
-  const { year, month } = almatyPlanMonth(now);
+  return planMonthRange(almatyPlanMonth(now));
+}
+
+export function planMonthRange({ year, month }: PlanMonth): PerformanceRange {
   // Almaty is UTC+5 with no DST, so the local month starts at 19:00 UTC on the
   // last day of the previous month.
   const from = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0) - 5 * 3600 * 1000);
@@ -89,7 +92,7 @@ async function loadRevenue(
  * Plan progress is measured against won revenue in the plan month. Part-paid
  * deals are reported separately and deliberately do not advance the plan.
  */
-async function loadPlanProgress(
+export async function loadPlanProgress(
   managerIds: readonly number[],
   month: PlanMonth,
   monthRange: PerformanceRange,

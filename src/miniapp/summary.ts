@@ -125,11 +125,18 @@ const summaries = createTtlCache<AppSummary>(60_000);
 const revenueFacts = createTtlCache<RevenueFact>(5 * 60_000);
 
 /** Days in the key: at midnight "today" must not show yesterday's numbers. */
-const cacheKey = (period: Period, now: Date): string => `${period}:${periodRange("day", now).from.getTime()}`;
+export const cacheKey = (period: Period, now: Date): string => `${period}:${periodRange("day", now).from.getTime()}`;
 
 export function loadSummary(access: Access, period: Period, now: Date): Promise<AppSummary> {
   return summaries(`${access.telegramUserId}:${[...access.roles].join()}:${cacheKey(period, now)}`, () => buildSummary(access, period, now));
 }
+
+export const forgetSummaries = (): void => summaries.clear();
+
+/** One reading serves everybody: a listing covers the whole company anyway. */
+export const loadRevenueFact = (period: Period, now: Date): Promise<RevenueFact> => (
+  revenueFacts(cacheKey(period, now), () => loadRevenueFromAmo(periodRange(period, now)))
+);
 
 /** Null when no manager in the scope is tied to an amoCRM user. */
 export async function loadRevenue(access: Access, period: Period, now: Date): Promise<AppRevenue | null> {
@@ -139,7 +146,5 @@ export async function loadRevenue(access: Access, period: Period, now: Date): Pr
     select: { amoUserId: true },
   });
   if (scope !== "company" && managers.length === 0) return null;
-  // One reading serves everybody: a listing covers the whole company anyway.
-  const fact = await revenueFacts(cacheKey(period, now), () => loadRevenueFromAmo(periodRange(period, now)));
-  return revenueFor(scope, managers.map((manager) => manager.amoUserId!), fact);
+  return revenueFor(scope, managers.map((manager) => manager.amoUserId!), await loadRevenueFact(period, now));
 }

@@ -3,6 +3,17 @@ import { shiftMonth, WEEKDAYS } from "./attendance";
 import { formatDay, monthName } from "./format";
 import { Chevron } from "./icons";
 
+export function MonthSwitch({ month, onChange }: { month: string; onChange: (month: string) => void }) {
+  const [year, number] = month.split("-").map(Number);
+  return (
+    <div className="calendar__head">
+      <button type="button" className="step step--back" aria-label="Oldingi oy" onClick={() => onChange(shiftMonth(month, -1))}><Chevron /></button>
+      <h2 aria-live="polite">{monthName(number)} {year}</h2>
+      <button type="button" className="step" aria-label="Keyingi oy" onClick={() => onChange(shiftMonth(month, 1))}><Chevron /></button>
+    </div>
+  );
+}
+
 interface CalendarProps {
   month: string;
   today: string;
@@ -20,11 +31,7 @@ export function Calendar({ month, today, selected, onMonth, onSelect, cell, note
   const blanks = (new Date(Date.UTC(year, number - 1, 1)).getUTCDay() + 6) % 7;
   return (
     <section className="card calendar" aria-label={`${monthName(number)} ${year}`}>
-      <div className="calendar__head">
-        <button type="button" className="step step--back" aria-label="Oldingi oy" onClick={() => onMonth(shiftMonth(month, -1))}><Chevron /></button>
-        <h2 aria-live="polite">{monthName(number)} {year}</h2>
-        <button type="button" className="step" aria-label="Keyingi oy" onClick={() => onMonth(shiftMonth(month, 1))}><Chevron /></button>
-      </div>
+      <MonthSwitch month={month} onChange={onMonth} />
       <div className="calendar__grid">
         {WEEKDAYS.map((name) => <span key={name} className="calendar__name" aria-hidden="true">{name}</span>)}
         {Array.from({ length: count }, (_, index) => {

@@ -1,18 +1,22 @@
 import path from "node:path";
 import type TelegramBot from "node-telegram-bot-api";
 import express, { Router, type NextFunction, type Request, type Response } from "express";
-import { resolveAccess as resolveAccessFromDb, type Access } from "../bot/access";
+import { z } from "zod";
+import { hasRole, resolveAccess as resolveAccessFromDb, type Access } from "../bot/access";
 import { isSalesManager } from "../bot/actions/salary";
 import { getManagerFixedRate } from "../services/managerRate";
 import { summarizeError } from "../services/errorSummary";
+import { formatPlanMonth, MAX_PLAN_AMOUNT, parsePlanMonth } from "../services/salesPlan";
 import { webAppEnabled, webAppEnabledFor } from "./config";
 import { verifyInitData } from "./initData";
 import { createAttendanceRoutes, type AttendanceStore } from "./attendanceRoutes";
 import { loadCallReview, loadCalls, parseCallQuery } from "./calls";
 import { fail } from "./errors";
 import { launchAction } from "./launch";
-import { buildProfile } from "./profile";
-import { isPeriod, loadRevenue, loadSummary } from "./summary";
+import { loadPlans, savePlan } from "./plans";
+import { buildProfile, canManagePlans } from "./profile";
+import { isPeriod, loadRevenue, loadSummary, type Period } from "./summary";
+import { loadMemberCriteria, loadRating, loadRatingRevenue } from "./team";
 
 /**
  * HTTP side of the Mini App: static files under `/app/`, data under
@@ -33,6 +37,11 @@ export interface MiniAppDependencies {
   loadCalls: typeof loadCalls;
   loadCallReview: typeof loadCallReview;
   getRate: typeof getManagerFixedRate;
+  loadRating: typeof loadRating;
+  loadRatingRevenue: typeof loadRatingRevenue;
+  loadMemberCriteria: typeof loadMemberCriteria;
+  loadPlans: typeof loadPlans;
+  savePlan: typeof savePlan;
   attendanceStore?: AttendanceStore;
   env: NodeJS.ProcessEnv;
   now: () => Date;
@@ -46,11 +55,22 @@ const defaultDependencies: MiniAppDependencies = {
   loadCalls,
   loadCallReview,
   getRate: getManagerFixedRate,
+  loadRating,
+  loadRatingRevenue,
+  loadMemberCriteria,
+  loadPlans,
+  savePlan,
   env: process.env,
   now: () => new Date(),
   // The same place from src/ (dev) and dist/ (production).
   staticDir: path.join(__dirname, "../../dist/webapp"),
 };
+
+const planBody = z.object({
+  managerId: z.number().int().positive(),
+  month: z.string(),
+  amountTarget: z.number().int().positive().max(MAX_PLAN_AMOUNT),
+});
 
 /** Set by the auth middleware; only handlers behind it may call this. */
 export function appContext(res: Response): AppRequestContext {
@@ -118,6 +138,59 @@ export function createMiniAppRouter(bot: TelegramBot, overrides: Partial<MiniApp
   api.get("/salary", async (_req, res) => {
     const { access } = appContext(res);
     res.json({ rate: isSalesManager(access) ? await deps.getRate(access.manager!.id) : null });
+  });
+
+  // --- Managers and teams ---
+
+  const rating = Router();
+  rating.use((req, res, next) => {
+    if (!hasRole(appContext(res).access, "admin", "rop", "teamlead")) return fail(res, 403, "forbidden");
+    return isPeriod(req.query.period) ? next() : fail(res, 404, "not_found");
+  });
+  const periodOf = (req: Request): Period => req.query.period as Period;
+
+  rating.get("/", async (req, res) => {
+    res.json(await deps.loadRating(appContext(res).access, periodOf(req), deps.now()));
+  });
+
+  rating.get("/revenue", async (req, res) => {
+    try {
+      res.json(await deps.loadRatingRevenue(appContext(res).access, periodOf(req), deps.now()));
+    } catch (error) {
+      console.error("[MiniApp] amoCRM revenue unavailable:", summarizeError(error));
+      fail(res, 503, "amo_unavailable");
+    }
+  });
+
+  rating.get("/:id", async (req, res) => {
+    const criteria = /^\d{1,9}$/.test(req.params.id)
+      ? await deps.loadMemberCriteria(appContext(res).access, Number(req.params.id), periodOf(req), deps.now())
+      : null;
+    if (!criteria) return fail(res, 404, "not_found");
+    res.json(criteria);
+  });
+  api.use("/rating", rating);
+
+  // --- Plans ---
+
+  api.get("/plans", async (req, res) => {
+    const { access } = appContext(res);
+    if (!canManagePlans(access)) return fail(res, 403, "forbidden");
+    const month = parsePlanMonth(String(req.query.month ?? ""));
+    if (!month) return fail(res, 400, "invalid");
+    res.json(await deps.loadPlans(access, month));
+  });
+
+  api.post("/plans", express.json({ limit: "1kb" }), async (req, res) => {
+    const { access } = appContext(res);
+    if (!canManagePlans(access)) return fail(res, 403, "forbidden");
+    const parsed = planBody.safeParse(req.body);
+    const month = parsed.success ? parsePlanMonth(parsed.data.month) : null;
+    if (!parsed.success || !month) return fail(res, 400, "invalid");
+    const { managerId, amountTarget } = parsed.data;
+    if (!(await deps.savePlan(access, { managerId, month, amountTarget }))) return fail(res, 404, "not_found");
+    console.log(`[MiniApp] plan of manager ${managerId} for ${formatPlanMonth(month)} set by ${access.telegramUserId}`);
+    res.json({ ok: true });
   });
 
   api.use("/attendance", createAttendanceRoutes({ env: deps.env, now: deps.now, store: deps.attendanceStore }));

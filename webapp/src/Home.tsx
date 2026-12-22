@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { AppScreen, Period, Profile, Revenue, Role, Summary } from "./api";
+import { useEffect, useRef, useState } from "react";
+import type { AppScreen, Period, Profile, Revenue, Role, Section, Summary } from "./api";
 import { CheckIn } from "./CheckIn";
-import { formatMoney, formatNumber, monthName, talkTimeParts } from "./format";
+import { formatMoney, formatNumber, monthName } from "./format";
 import { SectionIcon } from "./icons";
-import { Chips, ErrorCard, PERIODS } from "./parts";
+import { CallTiles, Chips, ErrorCard, PERIODS, Tile } from "./parts";
 import logo from "./qadam-logo.webp";
 import { useApi, type Loadable } from "./useApi";
 
@@ -23,8 +23,8 @@ const SCOPE_TITLES: Record<Summary["scope"], string> = {
 const SECTION_HINTS: Record<string, string> = {
   reports: "Davrlar, xatolar, bitim",
   ai: "Qo'ng'iroqlar bo'yicha maslahat",
-  team: "Reyting, xatolar, menejerlar",
-  company: "Jamoalar, reyting, rejalar",
+  team: "Tarkib, stavka, AI-savol",
+  company: "Reyting sozlamasi, AI-savol",
   phoenix: "Harakatsiz bitimlarni ko'chirish",
   users: "Rollar, jamoalar, kirish kodlari",
   sync: "OnlinePBX ma'lumotlari",
@@ -32,6 +32,8 @@ const SECTION_HINTS: Record<string, string> = {
 
 const SCREEN_CARDS: Record<AppScreen, Card> = {
   calls: { id: "calls", icon: "calls", label: "Qo'ng'iroqlar", hint: "Ball va har birining tahlili" },
+  rating: { id: "rating", icon: "rating", label: "Reyting", hint: "Kim qanday ishlayapti" },
+  plans: { id: "plans", icon: "plans", label: "Rejalar", hint: "Oylik reja va bajarilishi" },
   attendance: { id: "attendance", icon: "attendance", label: "Mening davomatim", hint: "Kelgan kunlarim va vaqtim" },
   team_attendance: { id: "team_attendance", icon: "attendance", label: "Davomat", hint: "Kim keldi, ish jadvali" },
   salary: { id: "salary", icon: "salary", label: "Maosh", hint: "Oylikni hisoblash" },
@@ -44,14 +46,16 @@ interface Card {
   hint?: string;
 }
 
+/** What only the chat can do; an action with a screen of its own would repeat it. */
+export const chatSections = (profile: Profile): Section[] => profile.sections
+  .map((section) => ({ ...section, actions: section.actions.filter((action) => !action.inApp) }))
+  .filter((section) => section.actions.length > 0);
+
 /** The app's own screens first, then what still runs in the chat. */
 function cardsFor(profile: Profile): Card[] {
   return [
     ...profile.screens.map((screen) => SCREEN_CARDS[screen]),
-    ...profile.sections
-      // Attendance has a screen here; the bot's section would repeat it.
-      .filter((section) => section.id !== "attendance")
-      .map(({ id, label }) => ({ id, icon: id, label, hint: SECTION_HINTS[id] })),
+    ...chatSections(profile).map(({ id, label }) => ({ id, icon: id, label, hint: SECTION_HINTS[id] })),
   ];
 }
 
@@ -164,28 +168,9 @@ interface TilesProps {
 
 function Tiles({ summary, revenue, onRetryRevenue }: TilesProps) {
   const calls = summary.status === "ready" ? summary.data.calls : null;
-  const volume = calls?.volume;
-  const noPbx = "OnlinePBX javob bermadi";
   return (
     <dl className="tiles">
-      <Tile
-        label="Qo'ng'iroqlar"
-        loading={!calls}
-        value={volume ? formatNumber(volume.total) : null}
-        note={volume ? `${formatNumber(volume.connected)} tasi ulandi` : noPbx}
-      />
-      <Tile
-        label="Suhbat vaqti"
-        loading={!calls}
-        value={volume ? <TalkTime seconds={volume.talkSeconds} /> : null}
-        note={volume ? (volume.connected > 0 ? `O'rtacha ${averageTalk(volume.talkSeconds / volume.connected)}` : "Suhbat bo'lmadi") : noPbx}
-      />
-      <Tile
-        label="O'rtacha ball"
-        loading={!calls}
-        value={calls?.avgScore != null ? <>{calls.avgScore}<small> / 100</small></> : null}
-        note={calls?.analyzed ? `${formatNumber(calls.analyzed)} ta tahlil` : "Tahlil hali yo'q"}
-      />
+      <CallTiles figures={calls && { calls: calls.volume, analyzed: calls.analyzed, avgScore: calls.avgScore }} />
       {revenue.status === "error" ? (
         <Tile
           label="Tushum"
@@ -208,39 +193,6 @@ function Tiles({ summary, revenue, onRetryRevenue }: TilesProps) {
 function revenueNote({ wonCount, partialCount }: Revenue): string {
   const won = `${formatNumber(wonCount)} bitim`;
   return partialCount > 0 ? `${won}, ${formatNumber(partialCount)} qisman` : won;
-}
-
-function TalkTime({ seconds }: { seconds: number }) {
-  return talkTimeParts(seconds).map(([value, unit]) => <span key={unit}>{value}<small> {unit} </small></span>);
-}
-
-const averageTalk = (seconds: number): string => (
-  seconds < 60 ? `${Math.round(seconds)} soniya` : talkTimeParts(seconds).map((part) => part.join(" ")).join(" ")
-);
-
-interface TileProps {
-  label: string;
-  value: ReactNode;
-  note: string;
-  loading?: boolean;
-  action?: ReactNode;
-}
-
-function Tile({ label, value, note, loading, action }: TileProps) {
-  return (
-    <div className="card tile" aria-busy={loading || undefined}>
-      <dt>{label}</dt>
-      {loading ? (
-        <dd className="tile__wait"><span className="sr-only">Yuklanmoqda</span></dd>
-      ) : (
-        <>
-          <dd className="tile__value">{value ?? "—"}</dd>
-          <dd className="tile__note">{note}</dd>
-          {action && <dd>{action}</dd>}
-        </>
-      )}
-    </div>
-  );
 }
 
 function HomeCard({ card, focused, onOpen }: { card: Card; focused: boolean; onOpen: (id: string) => void }) {

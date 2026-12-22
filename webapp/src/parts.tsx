@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
 import type { ErrorCode, Period } from "./api";
 import { ERRORS } from "./errors";
+import { formatNumber, talkTimeParts } from "./format";
 
 /** Small pieces shared by several screens. */
 
@@ -64,6 +66,104 @@ export function Select({ label, all, options, value, onChange }: SelectProps) {
         <option value="">{all}</option>
         {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
       </select>
+    </label>
+  );
+}
+
+// --- Tiles ---
+
+export interface CallFigures {
+  calls: { total: number; connected: number; talkSeconds: number } | null;
+  analyzed: number;
+  avgScore: number | null;
+}
+
+/** Calls, talk time and score; null while they load. */
+export function CallTiles({ figures }: { figures: CallFigures | null }) {
+  const volume = figures?.calls;
+  const loading = !figures;
+  const noPbx = "OnlinePBX javob bermadi";
+  return (
+    <>
+      <Tile
+        label="Qo'ng'iroqlar"
+        loading={loading}
+        value={volume ? formatNumber(volume.total) : null}
+        note={volume ? `${formatNumber(volume.connected)} tasi ulandi` : noPbx}
+      />
+      <Tile
+        label="Suhbat vaqti"
+        loading={loading}
+        value={volume ? <TalkTime seconds={volume.talkSeconds} /> : null}
+        note={volume ? (volume.connected > 0 ? `O'rtacha ${averageTalk(volume.talkSeconds / volume.connected)}` : "Suhbat bo'lmadi") : noPbx}
+      />
+      <Tile
+        label="O'rtacha ball"
+        loading={loading}
+        value={figures?.avgScore != null ? <>{figures.avgScore}<small> / 100</small></> : null}
+        note={figures?.analyzed ? `${formatNumber(figures.analyzed)} ta tahlil` : "Tahlil hali yo'q"}
+      />
+    </>
+  );
+}
+
+function TalkTime({ seconds }: { seconds: number }) {
+  return talkTimeParts(seconds).map(([value, unit]) => <span key={unit}>{value}<small> {unit} </small></span>);
+}
+
+const averageTalk = (seconds: number): string => (
+  seconds < 60 ? `${Math.round(seconds)} soniya` : talkTimeParts(seconds).map((part) => part.join(" ")).join(" ")
+);
+
+interface TileProps {
+  label: string;
+  value: ReactNode;
+  note: string;
+  loading?: boolean;
+  action?: ReactNode;
+}
+
+export function Tile({ label, value, note, loading, action }: TileProps) {
+  return (
+    <div className="card tile" aria-busy={loading || undefined}>
+      <dt>{label}</dt>
+      {loading ? (
+        <dd className="tile__wait"><span className="sr-only">Yuklanmoqda</span></dd>
+      ) : (
+        <>
+          <dd className="tile__value">{value ?? "—"}</dd>
+          <dd className="tile__note">{note}</dd>
+          {action && <dd>{action}</dd>}
+        </>
+      )}
+    </div>
+  );
+}
+
+// --- Fields ---
+
+interface AmountProps {
+  label: string;
+  value: string;
+  onChange: (digits: string) => void;
+  maxLength?: number;
+  error?: string;
+}
+
+/** Whole numbers, grouped by thousands while typing. */
+export function Amount({ label, value, onChange, maxLength = 12, error }: AmountProps) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        aria-invalid={error !== undefined}
+        value={value === "" ? "" : formatNumber(Number(value))}
+        onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, maxLength))}
+      />
+      {error && <em className="field__error">{error}</em>}
     </label>
   );
 }

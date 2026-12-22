@@ -5,7 +5,7 @@
  */
 export function createTtlCache<T>(ttlMs: number, now: () => number = Date.now) {
   const entries = new Map<string, { expiresAt: number; value: Promise<T> }>();
-  return (key: string, load: () => Promise<T>): Promise<T> => {
+  const read = (key: string, load: () => Promise<T>): Promise<T> => {
     for (const [other, entry] of entries) if (entry.expiresAt <= now()) entries.delete(other);
     const known = entries.get(key);
     if (known) return known.value;
@@ -17,4 +17,5 @@ export function createTtlCache<T>(ttlMs: number, now: () => number = Date.now) {
     });
     return value;
   };
+  return Object.assign(read, { clear: () => entries.clear() });
 }

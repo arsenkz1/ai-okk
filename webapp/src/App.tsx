@@ -2,9 +2,11 @@ import { useCallback, useState, type ComponentType } from "react";
 import type { AppScreen, ErrorCode, Profile } from "./api";
 import { ERRORS } from "./errors";
 import { Calls } from "./Calls";
-import { Home } from "./Home";
+import { chatSections, Home } from "./Home";
 import { MyAttendance } from "./MyAttendance";
 import logo from "./qadam-logo.webp";
+import { Plans } from "./Plans";
+import { Rating } from "./Rating";
 import { Salary } from "./Salary";
 import { SectionScreen } from "./SectionScreen";
 import { TeamAttendance } from "./TeamAttendance";
@@ -20,6 +22,8 @@ export function App() {
 
 const SCREENS: Record<AppScreen, ComponentType<{ onBack: () => void }>> = {
   calls: Calls,
+  rating: Rating,
+  plans: Plans,
   attendance: MyAttendance,
   team_attendance: TeamAttendance,
   salary: Salary,
@@ -31,7 +35,7 @@ function Screens({ profile }: { profile: Profile }) {
   const [leftId, setLeftId] = useState<string | null>(null);
   const goHome = useCallback(() => setOpenId(null), []);
   const screen = profile.screens.find((item) => item === openId);
-  const section = profile.sections.find((item) => item.id === openId);
+  const section = chatSections(profile).find((item) => item.id === openId);
 
   if (screen) {
     const Screen = SCREENS[screen];

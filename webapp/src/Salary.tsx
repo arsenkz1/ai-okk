@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { calculateSalary } from "../../src/services/salaryCalculator";
 import { formatNumber } from "./format";
-import { ErrorCard, LoadingCard } from "./parts";
+import { Amount, ErrorCard, LoadingCard } from "./parts";
 import { ScreenHeader } from "./ScreenHeader";
 import { useApi } from "./useApi";
 
@@ -68,30 +68,5 @@ function Calculator({ storedRate }: { storedRate: number | null }) {
         )}
       </section>
     </>
-  );
-}
-
-interface AmountProps {
-  label: string;
-  value: string;
-  onChange: (digits: string) => void;
-  maxLength?: number;
-  error?: string;
-}
-
-function Amount({ label, value, onChange, maxLength = 12, error }: AmountProps) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <input
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
-        aria-invalid={error !== undefined}
-        value={value === "" ? "" : formatNumber(Number(value))}
-        onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, maxLength))}
-      />
-      {error && <em className="field__error">{error}</em>}
-    </label>
   );
 }

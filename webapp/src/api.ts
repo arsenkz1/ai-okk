@@ -9,6 +9,8 @@ export interface Action {
   label: string;
   hint: string | null;
   confirm: boolean;
+  /** A screen of the app does the same. */
+  inApp: boolean;
 }
 
 export interface Section {
@@ -28,7 +30,7 @@ export interface Profile {
 }
 
 /** Mirrors `AppScreen` in src/miniapp/profile.ts. */
-export type AppScreen = "calls" | "attendance" | "team_attendance" | "salary";
+export type AppScreen = "calls" | "rating" | "plans" | "attendance" | "team_attendance" | "salary";
 
 export type Period = "day" | "week" | "month";
 

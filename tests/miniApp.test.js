@@ -457,7 +457,7 @@ test("an administrator manages everybody's attendance, and broken input is refus
 test("with attendance off its addresses do not exist and no screen leads to them", async () => {
   await withServer(miniApp(access(true, null), {}, { attendanceStore }), async (base) => {
     assert.equal((await get(base, "/api/app/attendance/month?month=2026-12", signedIn())).status, 404);
-    assert.deepEqual((await get(base, "/api/app/me", signedIn())).body.screens, ["calls", "salary"]);
+    assert.deepEqual((await get(base, "/api/app/me", signedIn())).body.screens, ["calls", "rating", "plans", "salary"]);
   });
 });
 
@@ -470,4 +470,118 @@ test("each role is offered its own screens", (t) => {
   assert.ok(buildProfile(access(true, null), "").screens.includes("team_attendance"));
   assert.ok(buildProfile(access(false, person("ROP")), "").screens.includes("team_attendance"));
   assert.equal(buildProfile(access(false, person("TEAMLEAD")), "").screens.includes("team_attendance"), false);
+});
+
+const { averageCriteria, buildRating } = require("../dist/miniapp/team");
+const { previousMonth } = require("../dist/miniapp/plans");
+const { planMonthRange } = require("../dist/services/performanceData");
+
+const figures = (over = {}) => ({
+  managerName: "", revenue: {}, plan: null,
+  calls: { total: 10, connected: 6, missed: 4, talkSeconds: 600, analyzed: 0, avgScore: null, ...over.calls },
+  ...("plan" in over ? { plan: over.plan } : {}),
+});
+
+test("the rating adds up: a team's score is weighted by calls, its plan is the sum of its members'", () => {
+  const rating = buildRating({
+    scope: "company",
+    managers: [{ id: 1, name: "Aziz", teamId: 5 }, { id: 2, name: "Vali", teamId: 5 }, { id: 3, name: "Lola", teamId: null }],
+    teams: [{ id: 5, name: "Chilonzor", teamLeadId: 9 }],
+    leads: new Map([[9, "Nilufar"]]),
+    performance: new Map([
+      [1, figures({ calls: { analyzed: 3, avgScore: 80 }, plan: { target: 100, achieved: 50 } })],
+      [2, figures({ calls: { analyzed: 1, avgScore: 40 }, plan: { target: 300, achieved: 50 } })],
+      [3, figures({ calls: { volumeUnavailable: true } })],
+    ]),
+    analyses: [{ managerId: 1, criteria: { painScore: 3 } }, { managerId: 2, criteria: { painScore: 5 } }, { managerId: 3, criteria: { painScore: 1 } }, { managerId: null, criteria: { painScore: 1 } }],
+  });
+  const [team] = rating.teams;
+  assert.deepEqual([team.members, team.lead, team.avgScore, team.analyzed], [2, "Nilufar", 70, 4]);
+  assert.deepEqual(team.calls, { total: 20, connected: 12, talkSeconds: 1200 });
+  assert.deepEqual(team.plan, { target: 400, achieved: 100, percent: 25 });
+  assert.deepEqual(team.weakAreas, [{ label: "Og'riqlarni topish", calls: 2 }], "only the team's own calls");
+  assert.deepEqual(rating.members.map((member) => [member.id, member.avgScore, member.plan?.percent ?? null]), [[1, 80, 50], [2, 40, 17], [3, null, null]]);
+  assert.equal(rating.members[2].calls, null, "an outage is not zero calls");
+});
+
+test("criteria are averaged over the calls that have them, weakest first", () => {
+  assert.deepEqual(averageCriteria([{ painScore: 4, closingScore: 9 }, { painScore: 7 }, null, { painScore: "8" }]), [
+    { label: "Og'riqlarni topish", score: 5.5, low: false },
+    { label: "Yopish urinishi", score: 9, low: false },
+  ]);
+  assert.equal(averageCriteria([{ painScore: 5 }])[0].low, true);
+  assert.deepEqual(averageCriteria([]), []);
+});
+
+test("a plan month is a Tashkent month, and January follows December", () => {
+  assert.deepEqual(previousMonth({ year: 2027, month: 1 }), { year: 2026, month: 12 });
+  assert.deepEqual(previousMonth({ year: 2026, month: 12 }), { year: 2026, month: 11 });
+  const { from, to } = planMonthRange({ year: 2026, month: 12 });
+  assert.deepEqual([from.toISOString(), to.toISOString()], ["2026-11-30T19:00:00.000Z", "2026-12-31T19:00:00.000Z"]);
+});
+
+test("the rating is for those who lead; a manager outside the scope is a plain 404", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const deps = {
+    loadRating: async (who, period) => ({ period }),
+    loadRatingRevenue: async () => { throw new Error("amo down"); },
+    loadMemberCriteria: async (who, id) => (id === 5 ? [] : null),
+  };
+  await withServer(miniApp(access(false, person("MANAGER")), {}, deps), async (base) => {
+    for (const url of ["rating?period=week", "rating/revenue?period=week", "rating/5?period=week"]) assert.equal((await get(base, `/api/app/${url}`, signedIn())).status, 403, url);
+  });
+  await withServer(miniApp(access(false, person("TEAMLEAD")), {}, deps), async (base) => {
+    assert.deepEqual((await get(base, "/api/app/rating?period=week", signedIn())).body, { period: "week" });
+    assert.equal((await get(base, "/api/app/rating?period=year", signedIn())).status, 404);
+    assert.deepEqual((await get(base, "/api/app/rating/revenue?period=week", signedIn())).body, { error: "amo_unavailable" });
+    assert.deepEqual((await get(base, "/api/app/rating/5?period=week", signedIn())).body, []);
+    for (const id of ["6", "x"]) assert.equal((await get(base, `/api/app/rating/${id}?period=week`, signedIn())).status, 404, id);
+  });
+});
+
+test("plans are set by administrators and ROPs only, for listed managers and sane sums", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const saved = [];
+  const deps = {
+    loadPlans: async (who, month) => [month],
+    savePlan: async (who, input) => { if (input.managerId !== 7) return false; saved.push(input); return true; },
+  };
+  const good = { managerId: 7, month: "2026-12", amountTarget: 85_000_000 };
+  for (const role of ["MANAGER", "TEAMLEAD"]) {
+    await withServer(miniApp(access(false, person(role)), {}, deps), async (base) => {
+      assert.equal((await get(base, "/api/app/plans?month=2026-12", signedIn())).status, 403, role);
+      assert.equal((await post(base, "/api/app/plans", good)).status, 403, role);
+    });
+  }
+  assert.equal(saved.length, 0);
+  await withServer(miniApp(access(false, person("ROP")), {}, deps), async (base) => {
+    assert.deepEqual((await get(base, "/api/app/plans?month=2026-12", signedIn())).body, [{ year: 2026, month: 12 }]);
+    for (const month of ["", "2026-13", "x"]) assert.equal((await get(base, `/api/app/plans?month=${month}`, signedIn())).status, 400, month);
+    assert.deepEqual((await post(base, "/api/app/plans", good)).body, { ok: true });
+    assert.equal((await post(base, "/api/app/plans", { ...good, managerId: 8 })).status, 404);
+    for (const over of [{ amountTarget: 0 }, { amountTarget: 1.5 }, { amountTarget: 100_000_000_001 }, { amountTarget: "5" }, { month: "2026-00" }, { managerId: null }]) {
+      assert.equal((await post(base, "/api/app/plans", { ...good, ...over })).status, 400, JSON.stringify(over));
+    }
+  });
+  assert.deepEqual(saved, [{ managerId: 7, month: { year: 2026, month: 12 }, amountTarget: 85_000_000 }]);
+});
+
+test("actions with a screen of their own are marked, and only those the user has the screen for", () => {
+  const { buildProfile } = require("../dist/miniapp/profile");
+  const marked = (who) => buildProfile(who, "").sections.flatMap((section) => section.actions).filter((action) => action.inApp).map((action) => action.id);
+  const rop = buildProfile(access(false, person("ROP")), "");
+  assert.deepEqual(rop.screens, ["calls", "rating", "plans"]);
+  assert.deepEqual(marked(access(false, person("ROP"))).sort(), ["all_mistakes", "all_rating", "plans", "rop_manager", "rop_team_mistakes", "rop_team_rating", "set_plan", "teams"]);
+  assert.deepEqual(buildProfile(access(false, person("TEAMLEAD")), "").screens, ["calls", "rating"]);
+  assert.deepEqual(marked(access(false, person("TEAMLEAD"))).sort(), ["team", "team_manager", "team_mistakes", "team_rating"]);
+  assert.deepEqual(marked(access(false, person("MANAGER"))), []);
+});
+
+test("clearing a cache makes the next read fresh", async () => {
+  let reads = 0;
+  const cache = createTtlCache(60_000);
+  const read = () => cache("k", async () => { reads += 1; return reads; });
+  assert.deepEqual([await read(), await read()], [1, 1]);
+  cache.clear();
+  assert.equal(await read(), 2);
 });

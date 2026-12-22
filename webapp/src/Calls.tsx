@@ -36,12 +36,19 @@ interface CallReview extends CallRow {
 const PAGE = 30;
 const SORTS = [{ id: "new", label: "Yangilari" }, { id: "score", label: "Past ballilar" }] as const;
 
-export function Calls({ onBack }: { onBack: () => void }) {
-  const [period, setPeriod] = useState<Period>("week");
-  const [managerId, setManagerId] = useState<number | null>(null);
+interface CallsProps {
+  onBack: () => void;
+  /** Where to start when opened from a manager's card. */
+  start?: { period: Period; managerId: number };
+}
+
+export function Calls({ onBack, start }: CallsProps) {
+  const [period, setPeriod] = useState<Period>(start?.period ?? "week");
+  const [managerId, setManagerId] = useState<number | null>(start?.managerId ?? null);
   const [sort, setSort] = useState<"new" | "score">("new");
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<number | null>(null);
+  const leftAt = useRef(0);
   const closeCall = useCallback(() => setOpenId(null), []);
 
   const filter = `period=${period}&sort=${sort}${managerId === null ? "" : `&managerId=${managerId}`}`;
@@ -62,7 +69,7 @@ export function Calls({ onBack }: { onBack: () => void }) {
 
   return (
     <main className="screen">
-      <ScreenHeader title="Qo'ng'iroqlar" note="Tahlil qilingan suhbatlar" icon="calls" onBack={onBack} />
+      <ScreenHeader title="Qo'ng'iroqlar" note="Tahlil qilingan suhbatlar" icon="calls" onBack={onBack} scrollTo={leftAt.current} />
       <div className="filters">
         <Chips label="Davr" options={PERIODS} value={period} onChange={change(setPeriod)} />
         <Chips label="Tartib" options={SORTS} value={sort} onChange={change(setSort)} />
@@ -79,7 +86,7 @@ export function Calls({ onBack }: { onBack: () => void }) {
         <ul className="card list">
           {list.calls.map((call) => (
             <li key={call.id}>
-              <button type="button" className="row" onClick={() => setOpenId(call.id)}>
+              <button type="button" className="row" onClick={() => { leftAt.current = window.scrollY; setOpenId(call.id); }}>
                 <Score value={call.score} />
                 <span className="row__text">
                   <span className="row__label">{list.scope === "own" ? call.deal ?? "Bitimsiz" : call.manager ?? "Noma'lum"}</span>
