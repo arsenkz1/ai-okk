@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 /** One stroke style for every icon; always next to a text label. */
 const PATHS: Record<string, ReactNode> = {
+  home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4Z" />,
   reports: <path d="M4 20V11M10 20V4M16 20v-6M21 20H3" />,
   ai: <path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4A8 8 0 1 1 20 12ZM9 12h.01M12 12h.01M15 12h.01" />,
   team: (
@@ -46,9 +47,14 @@ const PATHS: Record<string, ReactNode> = {
 export function SectionIcon({ id }: { id: string }) {
   return (
     <span className="icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24">{PATHS[id] ?? PATHS.reports}</svg>
+      <Glyph id={id} />
     </span>
   );
+}
+
+/** The drawing alone, without the tinted square. */
+export function Glyph({ id }: { id: string }) {
+  return <svg className="glyph" viewBox="0 0 24 24" aria-hidden="true">{PATHS[id] ?? PATHS.reports}</svg>;
 }
 
 export function Chevron() {

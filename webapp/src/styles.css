@@ -38,6 +38,9 @@
   --radius-control: 10px;
   --radius-mast: 22px;
   --touch: 44px;
+  /* What lies under the content: the tab bar where there is one, else the phone's own edge. */
+  --under: env(safe-area-inset-bottom);
+  --tabs: 0px;
 
   color-scheme: light;
 }
@@ -154,7 +157,7 @@ button:focus-visible {
   width: min(100%, 720px);
   min-height: 100vh;
   margin: 0 auto;
-  padding: var(--space-4) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom));
+  padding: var(--space-4) var(--space-4) calc(var(--space-6) + var(--tabs) + var(--under));
 }
 
 .screen > .top + .chips {
@@ -453,7 +456,7 @@ button:focus-visible {
   color: var(--link);
 }
 
-.icon svg {
+.glyph {
   width: 22px;
   height: 22px;
   fill: none;
@@ -567,6 +570,18 @@ button:focus-visible {
 
 .row__label {
   font-weight: 600;
+}
+
+/* A row that is a card of its own, not a line of a list. */
+.card.row:not(:hover, :active) {
+  background: var(--card);
+}
+
+.pay {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
 }
 
 .row__hint {
@@ -1162,9 +1177,9 @@ input[type="checkbox"] {
 /* The action stays in reach under a long list. */
 .dock {
   position: sticky;
-  bottom: 0;
+  bottom: var(--tabs);
   margin: 0 calc(-1 * var(--space-4));
-  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + var(--under));
   background: var(--bg);
 }
 
@@ -1177,7 +1192,7 @@ input[type="checkbox"] {
 /* --- Chat --- */
 
 .screen--chat {
-  padding-bottom: 0;
+  padding-bottom: var(--tabs);
 }
 
 .chat {
@@ -1309,6 +1324,77 @@ textarea:focus-visible {
 
 .ask__send:disabled svg {
   stroke: var(--muted);
+}
+
+/* --- Tab bar --- */
+
+.app--tabs {
+  --tabs: calc(60px + env(safe-area-inset-bottom));
+  --under: 0px;
+}
+
+/* A field or button reached by keyboard must not stop behind the bar. */
+html:has(.app--tabs) {
+  scroll-padding-bottom: 76px;
+}
+
+.tabs {
+  position: fixed;
+  z-index: 1;
+  inset: auto 0 0;
+  height: var(--tabs);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--card);
+  border-top: 1px solid var(--border);
+}
+
+/* Room follows the label: the long ones fit a narrow phone without shrinking. */
+.tabs ul {
+  display: flex;
+  width: min(100%, 720px);
+  height: 100%;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.tabs li {
+  flex: 1 0 auto;
+}
+
+.tab {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.tab .glyph {
+  box-sizing: content-box;
+  padding: 3px var(--space-3);
+  border-radius: var(--radius-control);
+}
+
+.tab[aria-current] {
+  color: var(--link);
+  font-weight: 600;
+}
+
+.tab[aria-current] .glyph {
+  background: var(--primary-soft);
+}
+
+.tab:focus-visible {
+  outline-offset: -4px;
 }
 
 @media (min-width: 600px) {

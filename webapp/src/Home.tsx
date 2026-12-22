@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { AppScreen, Period, Profile, Revenue, Role, Section, Summary } from "./api";
 import { CheckIn } from "./CheckIn";
 import { formatMoney, formatNumber, monthName } from "./format";
-import { SectionIcon } from "./icons";
+import { Chevron, SectionIcon } from "./icons";
 import { CallTiles, Chips, ErrorCard, PERIODS, Tile } from "./parts";
+import { payFor, usePayWeeks, weekLabel } from "./pay";
 import logo from "./qadam-logo.webp";
 import { useApi, type Loadable } from "./useApi";
 
@@ -57,22 +58,28 @@ export function chatSections(profile: Profile): Section[] {
     .filter((section) => section.actions.length > 0);
 }
 
-/** The app's own screens first, then what still runs in the chat. */
-function cardsFor(profile: Profile): Card[] {
+/** What the tab bar does not hold: the app's own screens first, then what still runs in the chat. */
+function cardsFor(profile: Profile, tabs: AppScreen[]): Card[] {
   return [
-    ...profile.screens.map((screen) => SCREEN_CARDS[screen]),
+    ...profile.screens.filter((screen) => !tabs.includes(screen)).map((screen) => SCREEN_CARDS[screen]),
     ...chatSections(profile).map(({ id, label }) => ({ id, icon: id, label, hint: SECTION_HINTS[id] })),
   ];
 }
 
 interface HomeProps {
   profile: Profile;
+  tabs: AppScreen[];
   /** The card that was left, to return the focus to. */
   focusCard: string | null;
   onOpen: (cardId: string) => void;
 }
 
-export function Home({ profile, focusCard, onOpen }: HomeProps) {
+export function Home({ profile, tabs, focusCard, onOpen }: HomeProps) {
+  useEffect(() => {
+    // Coming back to a card, its focus brings the page to it.
+    if (!focusCard) window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [period, setPeriod] = useState<Period>("day");
   const summary = useApi<Summary>(`/summary?period=${period}`);
   const revenue = useApi<Revenue | null>(`/revenue?period=${period}`);
@@ -82,7 +89,7 @@ export function Home({ profile, focusCard, onOpen }: HomeProps) {
   const lastSummary = useRef<Summary | null>(null);
   if (summary.state.status === "ready") lastSummary.current = summary.state.data;
   const known = lastSummary.current;
-  const cards = cardsFor(profile);
+  const cards = cardsFor(profile, tabs);
 
   return (
     <main className="screen">
@@ -98,6 +105,9 @@ export function Home({ profile, focusCard, onOpen }: HomeProps) {
       </header>
 
       {profile.screens.includes("attendance") && <CheckIn />}
+      {profile.role === "manager" && profile.screens.includes("salary") && (
+        <PayCard focused={focusCard === "salary"} onOpen={() => onOpen("salary")} />
+      )}
 
       <section className="block" aria-labelledby="results">
         <div className="block__head">
@@ -117,17 +127,15 @@ export function Home({ profile, focusCard, onOpen }: HomeProps) {
         )}
       </section>
 
-      {cards.length > 0 ? (
+      {cards.length > 0 && (
         <nav className="block" aria-labelledby="sections">
-          <h2 id="sections">Bo'limlar</h2>
+          <h2 id="sections">Boshqa bo'limlar</h2>
           <ul className="cards">
             {cards.map((card) => (
               <li key={card.id}><HomeCard card={card} focused={card.id === focusCard} onOpen={onOpen} /></li>
             ))}
           </ul>
         </nav>
-      ) : (
-        <p>Siz uchun bo'limlar hali yo'q. Administratorga murojaat qiling.</p>
       )}
 
       {summary.state.status === "ready" && summary.state.data.calls.analyzed > 0 && (
@@ -201,13 +209,48 @@ function revenueNote({ wonCount, partialCount }: Revenue): string {
   return partialCount > 0 ? `${won}, ${formatNumber(partialCount)} qisman` : won;
 }
 
-function HomeCard({ card, focused, onOpen }: { card: Card; focused: boolean; onOpen: (id: string) => void }) {
+/** What the week has earned so far, or the way to the calculator when a figure is missing. */
+function PayCard({ focused, onOpen }: { focused: boolean; onOpen: () => void }) {
+  const button = useReturnFocus(focused);
+  const { state } = usePayWeeks("current");
+  // Before the first arrival of a new week, the week just finished.
+  const week = state.status === "ready" ? [...state.data.weeks].reverse().find((item) => payFor(item)) : undefined;
+  const pay = week && payFor(week);
+  return (
+    <button ref={button} type="button" className="card row" onClick={onOpen}>
+      <SectionIcon id="salary" />
+      <span className="row__text">
+        {week && pay ? (
+          <>
+            <span className="row__hint">Taxminiy maosh, {weekLabel(week)}</span>
+            <span className="pay">{formatNumber(pay.total)} so'm</span>
+            <span className="row__hint">Hafta rejasi {Math.round(pay.planRatio * 100)}%, {week.days} ish kuni</span>
+          </>
+        ) : (
+          <>
+            <span className="row__label">Maosh kalkulyatori</span>
+            <span className="row__hint">{state.status === "loading" ? "Hisoblanmoqda…" : "Ish kunlari, reja va sotuv bo'yicha"}</span>
+          </>
+        )}
+      </span>
+      <Chevron />
+    </button>
+  );
+}
+
+/** Back from a screen, the focus lands on the card that led there. */
+function useReturnFocus(focused: boolean) {
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (focused) button.current?.focus();
     // Only on the way back, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  return button;
+}
+
+function HomeCard({ card, focused, onOpen }: { card: Card; focused: boolean; onOpen: (id: string) => void }) {
+  const button = useReturnFocus(focused);
   return (
     <button ref={button} type="button" className="card section" onClick={() => onOpen(card.id)}>
       <SectionIcon id={card.icon} />

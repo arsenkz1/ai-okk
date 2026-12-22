@@ -12,6 +12,7 @@ import { Plans } from "./Plans";
 import { Rating } from "./Rating";
 import { Salary } from "./Salary";
 import { SectionScreen } from "./SectionScreen";
+import { TabBar, tabsFor, useKeyboardOpen } from "./TabBar";
 import { TeamAttendance } from "./TeamAttendance";
 import { closeApp, initData } from "./telegram";
 import { useApi } from "./useApi";
@@ -37,26 +38,45 @@ const SCREENS: Record<AppScreen, ComponentType<{ onBack: () => void }>> = {
 
 function Screens({ profile }: { profile: Profile }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  // A tap on a tab always lands on its first page, also from deep inside it.
+  const [visit, setVisit] = useState(0);
+  const typing = useKeyboardOpen();
   // Focus returns to the card that was left.
   const [leftId, setLeftId] = useState<string | null>(null);
   const goHome = useCallback(() => setOpenId(null), []);
   const screen = profile.screens.find((item) => item === openId);
   const section = chatSections(profile).find((item) => item.id === openId);
+  const tabs = tabsFor(profile);
+  const Screen = screen && SCREENS[screen];
 
-  if (screen) {
-    const Screen = SCREENS[screen];
-    return <Screen onBack={goHome} />;
-  }
-  if (section) return <SectionScreen section={section} onBack={goHome} />;
   return (
-    <Home
-      profile={profile}
-      focusCard={leftId}
-      onOpen={(id) => {
-        setLeftId(id);
-        setOpenId(id);
-      }}
-    />
+    <div className={typing ? "app" : "app app--tabs"}>
+      {Screen ? <Screen key={visit} onBack={goHome} />
+        : section ? <SectionScreen section={section} onBack={goHome} />
+        : (
+          <Home
+            key={visit}
+            profile={profile}
+            tabs={tabs}
+            focusCard={leftId}
+            onOpen={(id) => {
+              setLeftId(id);
+              setOpenId(id);
+            }}
+          />
+        )}
+      {!typing && (
+        <TabBar
+          tabs={tabs}
+          current={tabs.find((tab) => tab === screen) ?? null}
+          onSelect={(tab) => {
+            setLeftId(null);
+            setOpenId(tab);
+            setVisit((count) => count + 1);
+          }}
+        />
+      )}
+    </div>
   );
 }
 

@@ -1,3 +1,4 @@
+import { payWeeks, weekPlans } from "../../src/services/payWeeks";
 import { todayDate, type Day, type DayStatus, type Person, type TeamMonth, type WeekSchedule } from "./attendance";
 import { ApiError, type Action, type ErrorCode, type Profile, type Revenue, type Summary } from "./api";
 
@@ -212,6 +213,24 @@ function demoAttendance(state: string, path: string): unknown {
   } satisfies TeamMonth;
 }
 
+function demoSalary(path: string, state: string, isAdmin: boolean): Promise<unknown> {
+  const [year, month] = todayDate().split("-").map(Number);
+  const shown = path.endsWith("current") ? { year, month } : month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
+  const all = payWeeks(shown);
+  const weeks = all.filter((week) => week.from <= todayDate());
+  if (path.startsWith("/salary/sales")) {
+    if (state === "partial") return Promise.reject(new ApiError("amo_unavailable"));
+    return Promise.resolve(isAdmin ? null : weeks.map((_, index) => [25_041_000, 14_300_000, 22_600_000, 4_797_000, 0][index]));
+  }
+  const plans = weekPlans(130_000_000, all);
+  return Promise.resolve({
+    rate: isAdmin || state === "fresh" ? null : 3_000_000,
+    weeks: isAdmin ? [] : weeks.map(({ from, to, workdays }, index) => ({
+      from, to, plan: state === "fresh" ? null : plans[index], days: state === "fresh" ? null : to < todayDate() ? workdays : 1,
+    })),
+  });
+}
+
 // --- People and Phoenix ---
 
 let demoOn = true;
@@ -307,7 +326,7 @@ export function demoRequest(state: string, path: string, body?: unknown): Promis
   if (path === "/people") return Promise.resolve(demoPeople(isAdmin));
   if (path.startsWith("/people/")) return Promise.resolve({ ok: true });
   if (path.startsWith("/phoenix")) return Promise.resolve(demoPhoenix(path, state));
-  if (path === "/salary") return Promise.resolve({ rate: isAdmin ? null : 4_000_000 });
+  if (path.startsWith("/salary")) return demoSalary(path, state, isAdmin);
   if (path.startsWith("/attendance/")) return Promise.resolve(demoAttendance(state, path));
 
   if (path.startsWith("/summary")) {

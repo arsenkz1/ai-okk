@@ -372,15 +372,32 @@ test("calls are served in the caller's scope; a foreign or malformed id is a pla
   });
 });
 
-test("the stored rate is only ever the caller's own", async () => {
-  const getRate = async (id) => id * 1_000_000;
-  const rateFor = async (who) => {
+test("pay figures are only ever the caller's own; everyone else gets a plain calculator", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const asked = [];
+  const extra = {
+    getRate: async (id) => id * 1_000_000,
+    loadPayWeeks: async (id, month, now, store) => { asked.push([id, month, store !== null]); return [{ from: "2026-12-22", to: "2026-12-31", plan: 1, days: 1 }]; },
+    loadPaySales: async (manager, month) => { if (month === "previous") throw new Error("amoCRM is down"); return [manager.id]; },
+  };
+  const read = async (who, url, env = {}) => {
     let answer;
-    await withServer(miniApp(who, {}, { getRate }), async (base) => { answer = (await get(base, "/api/app/salary", signedIn())).body; });
+    await withServer(miniApp(who, env, extra), async (base) => { answer = await get(base, `/api/app${url}`, signedIn()); });
     return answer;
   };
-  assert.deepEqual(await rateFor(access(false, person("MANAGER"))), { rate: 7_000_000 });
-  assert.deepEqual(await rateFor(access(true, null)), { rate: null });
+  const manager = access(false, person("MANAGER"));
+  assert.deepEqual((await read(manager, "/salary?month=current")).body, { rate: 7_000_000, weeks: [{ from: "2026-12-22", to: "2026-12-31", plan: 1, days: 1 }] });
+  await read(manager, "/salary?month=previous", { ATTENDANCE_ENABLED: "1" });
+  assert.deepEqual(asked, [[7, "current", false], [7, "previous", true]], "days are counted only while attendance is on");
+  assert.deepEqual((await read(manager, "/salary/sales?month=current")).body, [7]);
+  const down = await read(manager, "/salary/sales?month=previous");
+  assert.deepEqual([down.status, down.body.error ?? down.body.code], [503, "amo_unavailable"]);
+  for (const who of [access(true, null), access(false, person("ROP"))]) {
+    assert.deepEqual((await read(who, "/salary?month=current")).body, { rate: null, weeks: [] });
+    assert.equal((await read(who, "/salary/sales?month=current")).body, null);
+  }
+  assert.equal((await read(manager, "/salary?month=2026-01")).status, 404);
+  assert.equal(asked.length, 2);
 });
 
 const attendanceCalls = [];

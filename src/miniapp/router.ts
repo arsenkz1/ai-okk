@@ -4,6 +4,8 @@ import express, { Router, type NextFunction, type Request, type Response } from 
 import { z } from "zod";
 import { hasRole, resolveAccess as resolveAccessFromDb, type Access } from "../bot/access";
 import { isSalesManager } from "../bot/actions/salary";
+import { attendanceEnabled } from "../services/attendance";
+import * as defaultAttendanceStore from "../services/attendanceStore";
 import { getManagerFixedRate } from "../services/managerRate";
 import { summarizeError } from "../services/errorSummary";
 import { formatPlanMonth, MAX_PLAN_AMOUNT, parsePlanMonth } from "../services/salesPlan";
@@ -14,6 +16,7 @@ import { loadCallReview, loadCalls, parseCallQuery } from "./calls";
 import { createCoachRoutes, type CoachStore } from "./coachRoutes";
 import { fail } from "./errors";
 import { launchAction } from "./launch";
+import { isPayMonth, loadPaySales, loadPayWeeks } from "./pay";
 import { createPeopleRoutes, type PeopleStore } from "./peopleRoutes";
 import { createPhoenixRoutes, type PhoenixStore } from "./phoenixRoutes";
 import { loadPlans, savePlan } from "./plans";
@@ -40,6 +43,8 @@ export interface MiniAppDependencies {
   loadCalls: typeof loadCalls;
   loadCallReview: typeof loadCallReview;
   getRate: typeof getManagerFixedRate;
+  loadPayWeeks: typeof loadPayWeeks;
+  loadPaySales: typeof loadPaySales;
   loadRating: typeof loadRating;
   loadRatingRevenue: typeof loadRatingRevenue;
   loadMemberCriteria: typeof loadMemberCriteria;
@@ -61,6 +66,8 @@ const defaultDependencies: MiniAppDependencies = {
   loadCalls,
   loadCallReview,
   getRate: getManagerFixedRate,
+  loadPayWeeks,
+  loadPaySales,
   loadRating,
   loadRatingRevenue,
   loadMemberCriteria,
@@ -140,10 +147,29 @@ export function createMiniAppRouter(bot: TelegramBot, overrides: Partial<MiniApp
     res.json(review);
   });
 
-  /** The calculator itself runs in the app; only the stored rate is a secret of the server. */
-  api.get("/salary", async (_req, res) => {
+  /** The pay is computed in the app from these. For anyone else the calculator is a plain simulator. */
+  api.get("/salary", async (req, res) => {
     const { access } = appContext(res);
-    res.json({ rate: isSalesManager(access) ? await deps.getRate(access.manager!.id) : null });
+    const { month } = req.query;
+    if (!isPayMonth(month)) return fail(res, 404, "not_found");
+    if (!isSalesManager(access)) return void res.json({ rate: null, weeks: [] });
+    const { id } = access.manager!;
+    const store = attendanceEnabled(deps.env) ? deps.attendanceStore ?? defaultAttendanceStore : null;
+    const [rate, weeks] = await Promise.all([deps.getRate(id), deps.loadPayWeeks(id, month, deps.now(), store)]);
+    res.json({ rate, weeks });
+  });
+
+  api.get("/salary/sales", async (req, res) => {
+    const { access } = appContext(res);
+    const { month } = req.query;
+    if (!isPayMonth(month)) return fail(res, 404, "not_found");
+    if (!isSalesManager(access)) return void res.json(null);
+    try {
+      res.json(await deps.loadPaySales(access.manager!, month, deps.now()));
+    } catch (error) {
+      console.error("[MiniApp] amoCRM sales unavailable:", summarizeError(error));
+      fail(res, 503, "amo_unavailable");
+    }
   });
 
   // --- Managers and teams ---
