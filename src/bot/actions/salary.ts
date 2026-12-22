@@ -41,9 +41,9 @@ export const FACT_ERROR_TEXT = "Fakt noto'g'ri. Faqat raqamlar, masalan: 2504100
 export const RATE_PROMPT = "Oylik fikslangan stavkani so'mda yuboring, masalan: 2500000";
 export const RATE_ERROR_TEXT = "Stavka noto'g'ri. Faqat raqamlar, masalan: 2500000. Qaytadan yuboring.";
 
-const isSalesManager = (access: Access): boolean => access.manager !== null && isLinkedAs(access.manager, "manager");
+export const isSalesManager = (access: Access): boolean => access.manager !== null && isLinkedAs(access.manager, "manager");
 /** Sales managers for themselves; administrators as a plain simulator with a typed rate. */
-const canUseCalculator = (access: Access): boolean => access.isAdmin || isSalesManager(access);
+export const canUseCalculator = (access: Access): boolean => access.isAdmin || isSalesManager(access);
 
 export function parseWorkedDays(text: string): number | null {
   const value = text.trim();

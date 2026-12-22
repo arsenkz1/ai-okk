@@ -20,6 +20,7 @@ const SECTION_LIST: SectionDefinition[] = [
   { id: "team", label: "Jamoa", roles: ["teamlead"] },
   { id: "company", label: "Kompaniya", roles: ["admin", "rop"] },
   { id: "phoenix", label: "Feniks", roles: ["admin", "rop"] },
+  { id: "attendance", label: "Davomat", roles: ["admin", "rop", "manager"] },
   { id: "users", label: "Foydalanuvchilar", roles: ["admin"] },
   { id: "sync", label: "Sinxronizatsiya", roles: ["admin"] },
   { id: "help", label: "Yordam", roles: [] },
@@ -53,6 +54,7 @@ export function commandActions(): ActionDefinition[] {
 }
 
 export function isAllowed(action: ActionDefinition, access: Access): boolean {
+  if (action.enabled && !action.enabled()) return false;
   return action.roles.length === 0 || hasRole(access, ...action.roles);
 }
 

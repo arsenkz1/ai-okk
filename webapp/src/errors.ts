@@ -1,0 +1,71 @@
+import { ApiError, type ErrorCode } from "./api";
+
+export type Remedy = "retry" | "close" | "none";
+
+export const ERRORS: Record<ErrorCode, { title: string; text: string; remedy: Remedy }> = {
+  outside_telegram: {
+    title: "Ilovani Telegram orqali oching",
+    text: "Bu sahifa faqat bot ichida ishlaydi. Botga kiring va xabar yozish maydoni yonidagi «Ilova» tugmasini bosing.",
+    remedy: "none",
+  },
+  not_linked: {
+    title: "Hisobingiz hali ulanmagan",
+    text: "Administratordan bir martalik kod oling va uni botga yuboring. Keyin ilovani qayta oching.",
+    remedy: "close",
+  },
+  deactivated: {
+    title: "Hisobingiz faol emas",
+    text: "Kirish huquqini tiklash uchun administratorga murojaat qiling.",
+    remedy: "close",
+  },
+  disabled: {
+    title: "Ilova siz uchun hali ochilmagan",
+    text: "Barcha amallar avvalgidek botda ishlaydi.",
+    remedy: "close",
+  },
+  expired: {
+    title: "Ilovani qayta oching",
+    text: "Ilova uzoq vaqt ochiq turgani uchun kirish muddati tugadi. Uni yoping va botdan yana oching.",
+    remedy: "close",
+  },
+  unauthorized: {
+    title: "Kirish tasdiqlanmadi",
+    text: "Ilovani yoping va botdagi «Ilova» tugmasi orqali yana oching.",
+    remedy: "close",
+  },
+  network: {
+    title: "Server bilan aloqa yo'q",
+    text: "Internet aloqasini tekshiring va qayta urinib ko'ring.",
+    remedy: "retry",
+  },
+  internal: {
+    title: "Ma'lumot yuklanmadi",
+    text: "Xatolik bizning tomonda. Birozdan keyin qayta urinib ko'ring.",
+    remedy: "retry",
+  },
+  amo_unavailable: {
+    title: "amoCRM javob bermadi",
+    text: "Birozdan keyin qayta urinib ko'ring.",
+    remedy: "retry",
+  },
+  forbidden: {
+    title: "Ruxsat yo'q",
+    text: "Bu amal uchun huquqingiz yetarli emas.",
+    remedy: "close",
+  },
+  invalid: {
+    title: "Ma'lumot noto'g'ri",
+    text: "Kiritilgan qiymatlarni tekshiring.",
+    remedy: "retry",
+  },
+  not_found: {
+    title: "Bo'lim topilmadi",
+    text: "Ilova yangilangan bo'lishi mumkin. Uni yoping va qayta oching.",
+    remedy: "close",
+  },
+};
+
+export function errorText(error: unknown): string {
+  const { title, text } = ERRORS[error instanceof ApiError ? error.code : "internal"] ?? ERRORS.internal;
+  return `${title}. ${text}`;
+}

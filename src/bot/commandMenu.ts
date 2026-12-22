@@ -1,5 +1,6 @@
 import type TelegramBot from "node-telegram-bot-api";
 import { prisma } from "../config/database";
+import { syncAppMenuButton } from "../miniapp/menuButton";
 import { summarizeError } from "../services/errorSummary";
 import { resolveAccess, type Access } from "./access";
 import { allActions, getAction, isAllowed, SECTIONS } from "./actions/registry";
@@ -17,7 +18,7 @@ const COMMAND_NAME = /^[a-z0-9_]{1,32}$/;
 const MAX_DESCRIPTION = 256;
 const MAX_COMMANDS = 100;
 
-type MenuBot = Pick<TelegramBot, "setMyCommands">;
+type MenuBot = Pick<TelegramBot, "setMyCommands"> & Partial<Pick<TelegramBot, "setChatMenuButton">>;
 
 function menuEntries(action: ActionDefinition): MenuCommand[] {
   const command = action.command;
@@ -53,8 +54,12 @@ export function commandMenuFor(access: Access): MenuCommand[] {
   return menu.slice(0, MAX_COMMANDS);
 }
 
-/** Sets the menu for one private chat. Never throws: a menu is a courtesy. */
+/**
+ * Sets the "/" menu and the Mini App button for one private chat: both follow
+ * the role and change at the same moments. Never throws: a menu is a courtesy.
+ */
 export async function syncCommandMenu(bot: MenuBot, chatId: number, access: Access): Promise<boolean> {
+  if (bot.setChatMenuButton) await syncAppMenuButton(bot as Pick<TelegramBot, "setChatMenuButton">, chatId, access);
   try {
     await bot.setMyCommands(commandMenuFor(access), { scope: { type: "chat", chat_id: chatId } });
     return true;

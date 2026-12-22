@@ -10,7 +10,7 @@ import type { PendingInputKind, PendingInputService } from "../pendingInput";
  * command and its button can never drift apart.
  */
 
-export type SectionId = "reports" | "ai" | "team" | "company" | "phoenix" | "users" | "sync" | "help";
+export type SectionId = "reports" | "ai" | "team" | "company" | "phoenix" | "attendance" | "users" | "sync" | "help";
 
 export type ActionSource = "command" | "button" | "callback" | "input";
 
@@ -74,6 +74,8 @@ export interface ActionDefinition {
   command?: ActionCommand;
   /** Stays a command; never placed on a keyboard. */
   commandOnly?: boolean;
+  /** Feature switch: while it returns false the action exists for nobody. */
+  enabled?: () => boolean;
   /** Left out of `/help`: usage hints and entry points reached from elsewhere. */
   helpHidden?: boolean;
   /** Needs a yes/no confirmation before `run` when triggered from a button. */

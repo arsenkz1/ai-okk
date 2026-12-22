@@ -49,10 +49,16 @@ export function mainMenuSections(access: Access): SectionDefinition[] {
 
 export function buildMainMenu(access: Access): TelegramBot.ReplyKeyboardMarkup {
   const sections = mainMenuSections(access);
-  const body = sections.filter((section) => section.id !== "help");
+  // Checking in is a daily tap, so it gets a button of its own. For someone
+  // who can do nothing else there, the section would only repeat it.
+  const attendance = visibleActions(access, "attendance");
+  const checkIn = attendance.find((action) => action.id === "keldim");
+  const body = sections.filter((section) => (
+    section.id !== "help" && !(section.id === "attendance" && checkIn && attendance.length === 1)
+  ));
   const help = sections.find((section) => section.id === "help");
 
-  const keyboard: TelegramBot.KeyboardButton[][] = [];
+  const keyboard: TelegramBot.KeyboardButton[][] = checkIn ? [[{ text: checkIn.label }]] : [];
   for (let index = 0; index < body.length; index += 2) {
     keyboard.push(body.slice(index, index + 2).map((section) => ({ text: section.label })));
   }

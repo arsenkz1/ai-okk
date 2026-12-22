@@ -11,7 +11,8 @@ const path = require("node:path");
  * handler's register function. The count below is the number of commands the
  * bot had before the migration began; a new command changes it on purpose.
  */
-const EXPECTED_COMMAND_COUNT = 62; // 59 migrated + /salary, /set_rate, /team_rate (salary calculator, 2026-10-18)
+// 59 migrated + /salary, /set_rate, /team_rate (2026-10-18) + /keldim, /davomat (attendance, 2026-12-22)
+const EXPECTED_COMMAND_COUNT = 64;
 
 const registry = require("../dist/bot/actions/registry");
 require("../dist/bot/actions");
@@ -22,6 +23,7 @@ const handlerModules = {
   rop: require("../dist/bot/handlers/rop").registerRopHandlers,
   teamlead: require("../dist/bot/handlers/teamlead").registerTeamLeadHandlers,
   callTaskReview: require("../dist/bot/handlers/callTaskReview").registerCallTaskReviewHandlers,
+  attendance: require("../dist/bot/handlers/attendance").registerAttendanceHandlers,
 };
 
 const registeredPatterns = [];

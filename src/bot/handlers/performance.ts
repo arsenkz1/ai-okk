@@ -116,7 +116,7 @@ function yesterdayRange(now = new Date()): { from: Date; to: Date; label: string
   return { from, to, label: `Kecha (${from.getDate()}.${String(from.getMonth() + 1).padStart(2, "0")})` };
 }
 
-async function teamManagerIdsOf(managerId: number, ownTeamId: number | null): Promise<number[]> {
+export async function teamManagerIdsOf(managerId: number, ownTeamId: number | null): Promise<number[]> {
   const teams = await prisma.team.findMany({
     where: { OR: [{ teamLeadId: managerId }, ...(ownTeamId ? [{ id: ownTeamId }] : [])] },
     select: { members: { where: { isActive: true, excludeFromReports: false }, select: { id: true } } },

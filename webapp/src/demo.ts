@@ -1,0 +1,215 @@
+import { todayDate, type Day, type DayStatus, type Person, type TeamMonth, type WeekSchedule } from "./attendance";
+import { ApiError, type Action, type ErrorCode, type Profile, type Revenue, type Summary } from "./api";
+
+/**
+ * Development only: `npm run dev:webapp`, then `/app/?demo=<state>`:
+ * `manager`, `admin`, `new_office` (attendance not set up yet), `fresh` (first day, nothing yet), `partial` (OnlinePBX
+ * and amoCRM are down), `slow` (numbers still loading), `failed` (numbers did
+ * not load), `empty`, `loading`, or an error code. The production build drops
+ * this file.
+ */
+
+const action = (id: string, label: string, hint: string | null = null, confirm = false): Action => ({ id, label, hint, confirm });
+
+const manager: Profile = {
+  name: "Abdurahmonov Muhammadyusuf Shohjahon o'g'li",
+  role: "manager",
+  roles: ["manager"],
+  team: "Yunusobod jamoasi",
+  screens: ["calls", "attendance", "salary"],
+  sections: [
+    {
+      id: "reports",
+      label: "Hisobotlar",
+      actions: [
+        action("report", "Bugun", "Bugungi hisobot"),
+        action("week", "Hafta", "So'nggi 7 kun"),
+        action("month", "Oy", "Joriy oy"),
+        action("period", "Davr", "Ixtiyoriy sana oralig'i"),
+        action("errors", "Xatolar", "So'nggi 30 kunlik eng ko'p xatolar"),
+        action("deal", "Bitim", "Bitim bo'yicha ma'lumotnoma"),
+        action("my_stats", "Mening statistikam", "Qo'ng'iroq/tushum/reja hisobotim"),
+        action("salary", "Maosh kalkulyatori", "Maoshni hisoblash: kunlar, reja va fakt bo'yicha (taxminiy fakt ham mumkin)"),
+      ],
+    },
+    { id: "ai", label: "AI-murabbiy", actions: [action("ask", "Boshlash (30 kun)", "AI-murabbiy: so'nggi 30 kun")] },
+  ],
+};
+
+const admin: Profile = {
+  name: "Dilnoza",
+  role: "admin",
+  roles: ["admin"],
+  team: null,
+  screens: ["calls", "team_attendance", "salary"],
+  sections: [
+    manager.sections[0],
+    { id: "company", label: "Kompaniya", actions: [action("teams", "Jamoalar", "Barcha jamoalar"), action("plans", "Rejalar", "Barcha rejalar")] },
+    {
+      id: "phoenix",
+      label: "Feniks",
+      actions: [
+        action("inactivity_status", "Feniks holati", "Feniks vorkeri nega ishlamayapti"),
+        action("inactivity_limit", "Feniks limiti", "Kunlik limit holati, yoqish/o'chirish va sonini belgilash"),
+        action("inactivity_off", "Feniksni to'xtatish", "Feniksga ko'chirishni to'liq to'xtatish (navbat tozalanadi)", true),
+      ],
+    },
+    { id: "users", label: "Foydalanuvchilar", actions: [action("managers", "Menejerlar", "Barcha menejerlar ro'yxati")] },
+    { id: "sync", label: "Sinxronizatsiya", actions: [action("sync_managers", "PBX menejerlar", "OnlinePBX dan sinxronlash va Google Sheet yangilash")] },
+  ],
+};
+
+const own: Summary = {
+  scope: "own",
+  calls: { volume: { total: 47, connected: 31, talkSeconds: 7_920 }, analyzed: 9, avgScore: 68 },
+  plan: { target: 85_000_000, achieved: 53_400_000, percent: 63 },
+  weakAreas: [
+    { label: "Og'riqlarni topish", calls: 6 },
+    { label: "Yopish urinishi", calls: 4 },
+    { label: "Ehtiyojni aniqlash", calls: 3 },
+  ],
+  month: 12,
+  daysLeft: 10,
+};
+
+const company: Summary = {
+  ...own,
+  scope: "company",
+  calls: { volume: { total: 1_284, connected: 873, talkSeconds: 214_380 }, analyzed: 236, avgScore: 64 },
+  plan: { target: 1_450_000_000, achieved: 1_087_300_000, percent: 75 },
+  weakAreas: [
+    { label: "Og'riqlarni topish", calls: 131 },
+    { label: "Yopish urinishi", calls: 97 },
+    { label: "Shoshilinchlik", calls: 88 },
+  ],
+};
+
+const never = new Promise<never>(() => undefined);
+
+// --- Calls ---
+
+const deals = ["Akbarov Sardor, ingliz tili kursi", null, "Mirzayeva Gulnora Baxtiyorovna, IT-kurs, kechki guruh", "Tolipov J."];
+const demoCall = (index: number, isAdmin: boolean) => ({
+  id: index + 1,
+  startedAt: new Date(Date.now() - index * 5_400_000).toISOString(),
+  durationSeconds: 512 + index * 97,
+  direction: "outbound",
+  score: 41 + ((index * 17) % 55),
+  manager: isAdmin ? people[index % people.length].name : manager.name,
+  deal: deals[index % deals.length],
+});
+
+function demoCalls(path: string, isAdmin: boolean) {
+  const limit = Number(new URLSearchParams(path.split("?")[1]).get("limit"));
+  const calls = Array.from({ length: 41 }, (_, index) => demoCall(index, isAdmin));
+  if (path.includes("sort=score")) calls.sort((left, right) => left.score - right.score);
+  return {
+    scope: isAdmin ? "company" : "own",
+    managers: isAdmin ? people.map(({ id, name }) => ({ id, name })) : [],
+    calls: calls.slice(0, limit),
+    hasMore: limit < calls.length,
+  };
+}
+
+const demoReview = (id: number) => ({
+  ...demoCall(id - 1, true),
+  dealUrl: "https://example.amocrm.ru/leads/detail/1",
+  summary: "Mijoz farzandi uchun ingliz tili kursini so'radi. Narx aytilgach, o'ylab ko'rishini bildirdi, keyingi qo'ng'iroq kelishilmadi.",
+  criteria: [["Salomlashish", 9], ["Ehtiyojni aniqlash", 6], ["Og'riqlarni topish", 3], ["Taqdimot", 7], ["E'tirozlar bilan ishlash", 5], ["Yopish urinishi", 4]]
+    .map(([label, score]) => ({ label, score, low: Number(score) <= 5 })),
+  strengths: ["Suhbatni o'z ismi va markaz nomi bilan boshladi.", "Kurs jadvalini aniq tushuntirdi."],
+  weaknesses: ["Narxni ehtiyoj aniqlanmasdan oldin aytdi.", "Keyingi qadam uchun sana belgilamadi."],
+  advice: ["Narxdan oldin so'rang: «Farzandingizga ingliz tili nima uchun kerak?»", "Suhbat oxirida aniq kun va soatni kelishing."],
+});
+
+// --- Attendance ---
+
+const week: WeekSchedule = [0, 1, 2, 3, 4, 5, 6].map((day) => (day === 6 ? null : { start: 540, end: day === 5 ? 900 : 1080 }));
+const people: Person[] = [
+  "Abdurahmonov Muhammadyusuf Shohjahon o'g'li", "Karimova Nilufar", "Rasulov Jasur", "Saidova Madina", "Tosheva Kamola", "Yusupov Bekzod", "Zokirov Otabek",
+].map((name, index) => ({
+  id: index + 1, name, teamId: index % 2 === 0 ? 1 : 2, team: index % 2 === 0 ? "Yunusobod jamoasi" : "Chilonzor jamoasi",
+  linked: index !== 5, schedule: index === 6 ? null : week,
+}));
+
+function demoDay(managerId: number, date: string): Day {
+  const number = Number(date.slice(8));
+  const weekday = (new Date(date).getUTCDay() + 6) % 7;
+  const shift = week[weekday];
+  const today = todayDate();
+  const luck = (managerId * 7 + number * 5) % 11;
+  const status: DayStatus = !shift ? "off" : date > today ? "planned" : luck === 0 ? "absent" : luck < 3 ? "late" : luck === 4 && date === today ? "waiting" : "on_time";
+  const lateMinutes = status === "late" ? 11 + number : null;
+  const arrived = status === "late" || status === "on_time";
+  return {
+    managerId, date, status, shift, lateMinutes,
+    arrivedAt: arrived ? new Date(Date.parse(`${date}T04:00:00Z`) + (lateMinutes ?? -(number % 9)) * 60_000).toISOString() : null,
+    source: arrived ? (["live", "app", "point", "admin"] as const)[managerId % 4] : null,
+    office: arrived && managerId % 4 !== 3 ? "Bosh ofis" : null,
+    distanceMeters: arrived && managerId % 4 !== 3 ? 18 + number : null,
+  };
+}
+
+function demoMonth(path: string, managerIds: number[]): Day[] {
+  const month = path.split("month=")[1];
+  const [year, number] = month.split("-").map(Number);
+  const count = new Date(Date.UTC(year, number, 0)).getUTCDate();
+  return managerIds.flatMap((id) => Array.from({ length: count }, (_, index) => demoDay(id, `${month}-${String(index + 1).padStart(2, "0")}`)));
+}
+
+let arrivedAt: string | null = null;
+
+function demoAttendance(state: string, path: string): unknown {
+  if (path === "/attendance/check-in") {
+    arrivedAt = new Date().toISOString();
+    return { kind: "accepted" };
+  }
+  if (path === "/attendance/today") {
+    return { ...demoDay(1, todayDate()), status: arrivedAt ? "on_time" : "absent", shift: week[0], arrivedAt, lateMinutes: null } satisfies Day;
+  }
+  if (path.startsWith("/attendance/me")) return { today: todayDate(), days: demoMonth(path, [1]) };
+  if (!path.startsWith("/attendance/month")) return { ok: true };
+  const isNew = state === "new_office";
+  return {
+    today: todayDate(),
+    people: isNew ? people.map((person) => ({ ...person, schedule: null })) : people,
+    days: isNew ? [] : demoMonth(path, [1, 2, 3, 4, 5, 6]),
+    offices: isNew ? [] : [{ id: 1, name: "Bosh ofis", latitude: 41.311081, longitude: 69.240562, radiusMeters: 200 }],
+    settings: { graceMinutes: 10, liveOnly: false },
+  } satisfies TeamMonth;
+}
+
+export function demoRequest(state: string, path: string): Promise<unknown> {
+  const known = ["manager", "admin", "new_office", "fresh", "partial", "slow", "failed", "empty"].includes(state);
+  if (state === "loading") return never;
+  if (!known) return Promise.reject(new ApiError(state as ErrorCode));
+
+  const isAdmin = state === "admin" || state === "new_office";
+  if (path === "/me") return Promise.resolve(state === "empty" ? { ...manager, screens: [], sections: [] } : isAdmin ? admin : manager);
+  if (path === "/actions") return Promise.resolve({ ok: true });
+  if (state === "slow") return never;
+  if (state === "failed") return Promise.reject(new ApiError("network"));
+
+  if (path.startsWith("/calls?")) return Promise.resolve(demoCalls(path, isAdmin));
+  if (path.startsWith("/calls/")) return Promise.resolve(demoReview(Number(path.split("/")[2])));
+  if (path === "/salary") return Promise.resolve({ rate: isAdmin ? null : 4_000_000 });
+  if (path.startsWith("/attendance/")) return Promise.resolve(demoAttendance(state, path));
+
+  if (path.startsWith("/summary")) {
+    if (state === "fresh") {
+      return Promise.resolve<Summary>({
+        ...own, plan: null, weakAreas: [], calls: { volume: { total: 0, connected: 0, talkSeconds: 0 }, analyzed: 0, avgScore: null },
+      });
+    }
+    if (state === "partial") return Promise.resolve<Summary>({ ...own, calls: { ...own.calls, volume: null } });
+    return Promise.resolve(isAdmin ? company : own);
+  }
+  if (state === "partial") return Promise.reject(new ApiError("amo_unavailable"));
+  return Promise.resolve<Revenue>(
+    state === "fresh"
+      ? { wonCount: 0, wonAmount: 0, partialCount: 0, partialAmount: 0 }
+      : isAdmin
+        ? { wonCount: 31, wonAmount: 187_450_000, partialCount: 8, partialAmount: 21_600_000 }
+        : { wonCount: 2, wonAmount: 6_800_000, partialCount: 1, partialAmount: 1_500_000 },
+  );
+}

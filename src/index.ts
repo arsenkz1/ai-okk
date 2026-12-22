@@ -3,12 +3,15 @@ import express from "express";
 import cron from "node-cron";
 import onlinepbxRouter from "./routes/onlinepbx";
 import amocrmRouter from "./routes/amocrm";
+import { requireAdminToken } from "./routes/adminGuard";
+import { createMiniAppRouter } from "./miniapp/router";
 import { syncContactsFromAmoCrm, checkAndRestoreAmoCrmWebhook } from "./services/amocrm";
 import { applyPilotDisciplineManagerConfig, syncManagersFromPbx } from "./services/managerSync";
 import { sendDailyReports } from "./workers/dailyReport";
 import "./workers/callProcessor";
 import { bot } from "./bot/index"; // запускает бот в режиме polling
 import { runDisciplineCheck } from "./services/disciplineCheck";
+import { sendAttendanceReminders } from "./bot/handlers/attendance";
 import { notifyAdmins, notifyAdminsWithDocument, notifyAdminsWithFile } from "./bot/notify";
 import { sendFieldOptionBackup } from "./services/fieldOptionBackup";
 import { sendAdminDailyReport } from "./workers/adminDailyReport";
@@ -62,6 +65,12 @@ if (leadInactivityWorker) {
       : "[LeadInactivityWorker] unrestricted one-minute production worker enabled",
   );
 }
+
+// Mini App: страницы /app/ и API /api/app/*; действия выполняет бот
+app.use(createMiniAppRouter(bot));
+
+// Ручной запуск синхронизаций только с ADMIN_API_TOKEN
+app.use("/admin", requireAdminToken());
 
 /**
  * POST /admin/sync-amocrm
@@ -202,6 +211,17 @@ cron.schedule(
   },
   { timezone: tz }
 );
+
+// Контроль прихода: кто по графику уже должен быть на работе и не отметился,
+// получает одну просьбу прислать локацию. Раз в 5 минут, максимум раз в день.
+cron.schedule("*/5 * * * *", async () => {
+  try {
+    const sent = await sendAttendanceReminders(bot);
+    if (sent > 0) console.log(`[Cron] Attendance reminders sent: ${sent}`);
+  } catch (error) {
+    console.error("[Cron] Attendance reminders failed:", summarizeError(error));
+  }
+});
 
 // Бэкап списков вариантов полей amoCRM — утром и вечером.
 // Отправляется файлом, чтобы длинный список не обрезался лимитом Telegram.

@@ -5,7 +5,9 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only --exit-child src/index.ts",
-    "build": "prisma generate && tsc",
+    "build": "prisma generate && tsc && npm run build:webapp",
+    "build:webapp": "tsc -p webapp && vite build webapp",
+    "dev:webapp": "vite webapp",
     "test": "npm run build && node --test tests/*.test.js",
     "start": "prisma migrate resolve --rolled-back 20260310000000_add_manager_isactive_botadmin || true && prisma migrate deploy && node dist/index.js",
     "prisma:migrate": "prisma migrate dev",
@@ -25,6 +27,9 @@
     "@prisma/client": "^7.4.2",
     "@types/node-cron": "^3.0.11",
     "@types/node-telegram-bot-api": "^0.64.14",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "axios": "^1.13.6",
     "bullmq": "^5.70.4",
     "dotenv": "^17.3.1",
@@ -37,9 +42,12 @@
     "node-telegram-bot-api": "^0.67.0",
     "pg": "^8.20.0",
     "prisma": "^7.4.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tar-stream": "^3.1.8",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.9.3",
+    "vite": "^8.4.5",
     "zod": "^4.3.6"
   },
   "devDependencies": {

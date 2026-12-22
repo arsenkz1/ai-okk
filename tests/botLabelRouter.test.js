@@ -92,7 +92,11 @@ test("cancel drops the pending question and says so", async () => {
   const cancelled = [];
   const bot = { sendMessage: async (chatId, text, options) => { sent.push({ text, options }); } };
   const msg = { chat: { id: 9 }, from: { id: 9 }, text: "Bekor qilish" };
-  await router.handleLabelHit(bot, msg, { kind: "cancel" }, { pendingInput: { cancel: async (userId) => { cancelled.push(userId); return true; } } });
+  await router.handleLabelHit(bot, msg, { kind: "cancel" }, {
+    pendingInput: { cancel: async (userId) => { cancelled.push(userId); return true; } },
+    resolveAccess: async () => access(false, active("MANAGER")),
+  });
   assert.deepEqual(cancelled, [9]);
   assert.equal(sent[0].text, router.CANCELLED_TEXT);
+  assert.ok(sent[0].options.reply_markup, "the menu comes back in place of the question's own keyboard");
 });

@@ -48,7 +48,8 @@ export async function handleLabelHit(
 
   if (hit.kind === "cancel") {
     await deps.pendingInput.cancel(userId);
-    await bot.sendMessage(chatId, CANCELLED_TEXT);
+    // The question may have replaced the menu with a keyboard of its own.
+    await bot.sendMessage(chatId, CANCELLED_TEXT, { reply_markup: mainMenuMarkup(await deps.resolveAccess(String(userId))) });
     return;
   }
 

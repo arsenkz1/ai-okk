@@ -57,6 +57,10 @@ model Manager {
   aiSessions     AiTrainerSession[]
   salesPlans     SalesPlan[]
   paymentEvents  DealPaymentEvent[]
+  attendanceSchedules AttendanceSchedule[]
+  attendanceCheckIns  AttendanceCheckIn[]
+  attendanceDaysOff   AttendanceDayOff[]
+  attendanceReminders AttendanceReminder[]
 
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
@@ -570,4 +574,78 @@ model PbxCallLog {
 
   @@index([startedAt])
   @@index([internalNumber, startedAt])
+}
+
+/// A place where an arrival counts: a point and a radius around it.
+model AttendanceOffice {
+  id           Int                 @id @default(autoincrement())
+  name         String
+  latitude     Float
+  longitude    Float
+  radiusMeters Int
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  checkIns     AttendanceCheckIn[]
+}
+
+/// A weekly schedule that applies from a date until a later row replaces it,
+/// so changing it never rewrites the days already worked.
+model AttendanceSchedule {
+  id                  Int      @id @default(autoincrement())
+  manager             Manager  @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  managerId           Int
+  /// Local calendar day, YYYY-MM-DD.
+  effectiveFrom       String
+  /// Seven entries, Monday first: { start, end } in minutes, or null for a day off.
+  days                Json
+  setByTelegramUserId String
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([managerId, effectiveFrom])
+}
+
+/// The first confirmed arrival of a manager on a local day.
+model AttendanceCheckIn {
+  id                  Int               @id @default(autoincrement())
+  manager             Manager           @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  managerId           Int
+  date                String
+  arrivedAt           DateTime          @db.Timestamptz(3)
+  source              String // live|point|app|admin
+  office              AttendanceOffice? @relation(fields: [officeId], references: [id], onDelete: SetNull)
+  officeId            Int?
+  distanceMeters      Int?
+  /// Who marked it by hand; null when the manager sent a location.
+  setByTelegramUserId String?
+  createdAt           DateTime          @default(now()) @db.Timestamptz(3)
+
+  @@unique([managerId, date])
+  @@index([date])
+}
+
+/// A day off outside the weekly schedule: leave, illness, a swapped shift.
+model AttendanceDayOff {
+  manager             Manager  @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  managerId           Int
+  date                String
+  setByTelegramUserId String
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([managerId, date])
+}
+
+/// Claimed before sending, so a manager is reminded once a day at most.
+model AttendanceReminder {
+  manager   Manager  @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  managerId Int
+  date      String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([managerId, date])
+}
+
+model AttendanceSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
