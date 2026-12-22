@@ -6,6 +6,7 @@ import { Coach } from "./Coach";
 import { chatSections, Home } from "./Home";
 import { MyAttendance } from "./MyAttendance";
 import logo from "./qadam-logo.webp";
+import { OwnerContext } from "./parts";
 import { People } from "./People";
 import { Phoenix } from "./Phoenix";
 import { Plans } from "./Plans";
@@ -21,7 +22,7 @@ export function App() {
   const { state, retry } = useApi<Profile>("/me");
   if (state.status === "loading") return <Loading />;
   if (state.status === "error") return <ErrorScreen code={state.code} onRetry={retry} />;
-  return <Screens profile={state.data} />;
+  return <OwnerContext.Provider value={state.data.owner}><Screens profile={state.data} /></OwnerContext.Provider>;
 }
 
 const SCREENS: Record<AppScreen, ComponentType<{ onBack: () => void }>> = {

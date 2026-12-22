@@ -23,6 +23,7 @@ const roleName = (value: string): string => ROLE_NAMES[value as PersonRole] ?? v
 const money = (value: string): string => `${formatNumber(Number(value))} so'm`;
 const onOff = (value: string): string => (value === "on" ? "yoqilgan" : "to'xtatilgan");
 const capName = (value: string): string => (value === "off" ? "limitsiz" : value);
+const rules = (value: string): string => `${parseInt(value, 10)} daqiqa${value.endsWith("+live") ? ", faqat jonli joylashuv" : ""}`;
 const same = (value: string): string => value;
 
 /** "before → after" with a word for each value. */
@@ -40,6 +41,23 @@ const TEXTS: Record<string, (change: Change) => string> = {
   team_deleted: () => "Jamoa o'chirildi",
   admin_added: () => "Administrator qilindi",
   admin_removed: () => "Administratorlikdan olindi",
+  person_added: () => "Xodim qo'shildi",
+  person_deleted: () => "Xodim o'chirildi",
+  name: (change) => `Ism: ${step(change, same, "yo'q")}`,
+  amo_id: (change) => `amoCRM ID: ${step(change, same, "yo'q")}`,
+  extension: (change) => `Ichki raqam: ${step(change, same, "yo'q")}`,
+  active: (change) => (change.after === "yes" ? "Ishga qaytarildi" : "Ishlamaydi deb belgilandi"),
+  sync: (change) => (change.after === "yes" ? "OnlinePBX yana yangilab turadi" : "Endi qo'lda yuritiladi, OnlinePBX yangilamaydi"),
+  team_name: (change) => `Nomi: ${step(change, same, "yo'q")}`,
+  team_lead: (change) => `Rahbar: ${step(change, same, "yo'q")}`,
+  plan: (change) => `Reja: ${step(change, money, "yo'q")}`,
+  call_edited: (change) => (change.after === null ? "Suhbat tahlili o'zgartirildi" : `Suhbat bali: ${step(change, same, "yo'q")}`),
+  call_deleted: () => "Suhbat tahlili o'chirildi",
+  office_added: () => "Ofis qo'shildi",
+  office_changed: () => "Ofis ma'lumoti o'zgartirildi",
+  office_removed: () => "Ofis o'chirildi",
+  schedule: (change) => `Ish jadvali o'zgartirildi, ${change.after} dan boshlab`,
+  attendance_rules: (change) => `Kutish vaqti: ${step(change, rules, "")}`,
   phoenix: (change) => `Ko'chirish: ${step(change, onOff, "")}`,
   phoenix_limit: (change) => `Kunlik limit: ${step(change, capName, "")}`,
   phoenix_sweep: (change) => `Birdaniga ko'chirildi: ${change.after} ta bitim`,
@@ -51,7 +69,7 @@ export function ChangeLog() {
   if (state.status === "error") return <ErrorCard code={state.code} onRetry={retry} />;
   if (state.status === "loading") return <LoadingCard />;
   const { changes, hasMore } = state.data;
-  if (changes.length === 0) return <p className="card notice">Hali o'zgarishlar yo'q. Rol, jamoa, stavka, kirish va Feniks o'zgarishlari shu yerda ko'rinadi.</p>;
+  if (changes.length === 0) return <p className="card notice">Hali o'zgarishlar yo'q. Xodimlar, jamoalar, rejalar, suhbatlar, davomat va Feniksdagi o'zgarishlar shu yerda ko'rinadi.</p>;
   return (
     <>
       <ul className="card list">

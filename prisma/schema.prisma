@@ -50,6 +50,9 @@ model Manager {
   /// Monthly fixed salary rate in UZS for the salary calculator; set by an
   /// administrator or the manager's team lead. Null until someone sets it.
   fixedMonthlyRate           BigInt?
+  /// Name, extension or status were set by hand in the Mini App: the daily
+  /// OnlinePBX sync leaves this person alone.
+  syncLocked                 Boolean      @default(false)
 
   telegramLinks  TelegramLink[]
   calls          Call[]
@@ -73,7 +76,7 @@ model BotAdmin {
   createdAt      DateTime @default(now())
 }
 
-/// Who changed roles, teams, rates, access or Phoenix, from the app or the bot.
+/// Who changed people, teams, plans, calls, offices or Phoenix, from the app or the bot.
 /// Append-only. Never holds access codes.
 model AdminChange {
   id                  Int      @id @default(autoincrement())

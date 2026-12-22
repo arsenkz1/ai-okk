@@ -2,9 +2,11 @@ import { useCallback, useRef, useState } from "react";
 import { ChangeLog } from "./ChangeLog";
 import { formatNumber } from "./format";
 import { Chevron } from "./icons";
-import { Chips, Confirm, ErrorCard, LoadingCard, Select } from "./parts";
+import { NewPerson } from "./NewPerson";
+import { Chips, Confirm, ErrorCard, LoadingCard, Select, useOwner } from "./parts";
 import { PersonScreen } from "./PersonScreen";
 import { ScreenHeader } from "./ScreenHeader";
+import { TeamForm } from "./TeamForm";
 import { useApi } from "./useApi";
 import { useSave } from "./useSave";
 
@@ -20,6 +22,8 @@ export interface PersonRow {
   inReports: boolean;
   telegram: "linked" | "issued" | "none";
   amoUserId: number | null;
+  internalNumber: string | null;
+  syncLocked: boolean;
   rate: number | null;
 }
 
@@ -56,13 +60,32 @@ export function People({ onBack }: { onBack: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("people");
   const [filters, setFilters] = useState<Filters>({ text: "", teamId: null, state: null });
   const [openId, setOpenId] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
+  const isOwner = useOwner();
   const leftAt = useRef(0);
-  const close = useCallback(() => setOpenId(null), []);
+  const close = useCallback(() => {
+    setOpenId(null);
+    setAdding(false);
+  }, []);
   const { state, retry, reload } = useApi<PeopleData>("/people");
   const data = state.status === "ready" ? state.data : null;
 
   const open = data?.people.find((person) => person.id === openId);
   if (data && open) return <PersonScreen person={open} data={data} onBack={close} onChanged={reload} />;
+
+  if (data && adding) {
+    return (
+      <NewPerson
+        teams={data.teams}
+        onBack={close}
+        onChanged={reload}
+        onAdded={(id) => {
+          setAdding(false);
+          setOpenId(id);
+        }}
+      />
+    );
+  }
 
   const showPerson = (id: number): void => {
     leftAt.current = window.scrollY;
@@ -75,6 +98,7 @@ export function People({ onBack }: { onBack: () => void }) {
       {data?.can.manage && <Chips label="Bo'lim" options={TABS} value={tab} onChange={setTab} />}
       {state.status === "loading" && <LoadingCard />}
       {state.status === "error" && <ErrorCard code={state.code} onRetry={retry} />}
+      {data && isOwner && tab === "people" && <button type="button" className="button button--quiet" onClick={() => setAdding(true)}>Xodim qo'shish</button>}
       {data && tab === "people" && <PeopleList data={data} filters={filters} onFilters={setFilters} onOpen={showPerson} />}
       {data && tab === "teams" && <Teams data={data} onChanged={reload} />}
       {data && tab === "admins" && <Admins data={data} onChanged={reload} />}
@@ -154,13 +178,21 @@ function PeopleList({ data, filters, onFilters, onOpen }: PeopleListProps) {
 // --- Teams ---
 
 function Teams({ data, onChanged }: { data: PeopleData; onChanged: () => Promise<void> }) {
+  const isOwner = useOwner();
   return (
     <>
-      <p className="muted small">Yangi jamoa ochish uchun xodimga «Jamoa rahbari» rolini bering, jamoa o'zi yaratiladi.</p>
+      {!isOwner && <p className="muted small">Yangi jamoa ochish uchun xodimga «Jamoa rahbari» rolini bering, jamoa o'zi yaratiladi.</p>}
       {data.teams.length === 0 ? <p className="card notice">Hali jamoa yo'q.</p> : (
         <ul className="card list">
           {data.teams.map((team) => <TeamItem key={team.id} team={team} people={data.people} onChanged={onChanged} />)}
         </ul>
+      )}
+      {isOwner && (
+        <section className="block">
+          <h2>Yangi jamoa</h2>
+          {/* A fresh form after each team. */}
+          <div className="card form"><TeamForm key={data.teams.length} team={null} people={data.people} onChanged={onChanged} /></div>
+        </section>
       )}
     </>
   );
@@ -169,6 +201,7 @@ function Teams({ data, onChanged }: { data: PeopleData; onChanged: () => Promise
 function TeamItem({ team, people, onChanged }: { team: TeamRow; people: PersonRow[]; onChanged: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const { busy, error, save } = useSave(onChanged);
+  const isOwner = useOwner();
   const lead = people.find((person) => person.id === team.leadId && person.role === "TEAMLEAD");
   const members = people.filter((person) => person.teamId === team.id && person.active);
   return (
@@ -182,7 +215,8 @@ function TeamItem({ team, people, onChanged }: { team: TeamRow; people: PersonRo
       </button>
       {open && (
         <div className="editor">
-          {members.length > 0 && <p className="muted small">{members.map((person) => person.name).join(", ")}</p>}
+          {isOwner && <TeamForm team={team} people={people} onChanged={onChanged} onSaved={() => setOpen(false)} />}
+          {!isOwner && members.length > 0 && <p className="muted small">{members.map((person) => person.name).join(", ")}</p>}
           <Confirm
             label="Jamoani o'chirish"
             question="Jamoa butunlay o'chadi. A'zolari ishda qoladi, faqat jamoasiz."

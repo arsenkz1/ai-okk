@@ -1,8 +1,9 @@
 import { prisma } from "../config/database";
 import type { Access } from "../bot/access";
+import { changePlan } from "../services/administration";
 import { formatManagerDisplayName } from "../services/managerDisplayName";
 import { loadPlanProgress, planMonthRange } from "../services/performanceData";
-import { getManagerPlans, setManagerPlan, type PlanMonth } from "../services/salesPlan";
+import { getManagerPlans, type PlanMonth } from "../services/salesPlan";
 import { forgetSummaries, resolveScope } from "./summary";
 import { forgetRatings } from "./team";
 
@@ -46,11 +47,11 @@ export async function loadPlans(access: Access, month: PlanMonth): Promise<AppPl
   }));
 }
 
-/** False when the manager is not one of those the list shows. */
-export async function savePlan(access: Access, input: { managerId: number; month: PlanMonth; amountTarget: number }): Promise<boolean> {
+/** A null amount removes the plan. False when the manager is not one of those the list shows. */
+export async function savePlan(access: Access, input: { managerId: number; month: PlanMonth; amountTarget: number | null }): Promise<boolean> {
   const { managerIds } = await resolveScope(access);
   if (!managerIds.includes(input.managerId)) return false;
-  await setManagerPlan({ ...input, setByTelegramUserId: access.telegramUserId });
+  await changePlan(input, { telegramUserId: access.telegramUserId, source: "app" });
   // The person who changed it must not see the old number for another minute.
   forgetSummaries();
   forgetRatings();

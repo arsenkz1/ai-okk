@@ -1,9 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import type { ErrorCode, Period } from "./api";
 import { ERRORS } from "./errors";
 import { formatNumber, talkTimeParts } from "./format";
 
 /** Small pieces shared by several screens. */
+
+/** Whether the chief administrator is looking: they may edit and delete everything. */
+export const OwnerContext = createContext(false);
+export const useOwner = (): boolean => useContext(OwnerContext);
 
 export function ErrorCard({ code, onRetry }: { code: ErrorCode; onRetry: () => void }) {
   const { title, text } = ERRORS[code] ?? ERRORS.internal;
@@ -164,6 +168,25 @@ export function Amount({ label, value, onChange, maxLength = 12, error }: Amount
         onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, maxLength))}
       />
       {error && <em className="field__error">{error}</em>}
+    </label>
+  );
+}
+
+interface DigitsProps {
+  label: string;
+  value: string;
+  onChange: (digits: string) => void;
+  maxLength: number;
+  hint?: string;
+}
+
+/** An identifier: digits as they are, without grouping. */
+export function Digits({ label, value, onChange, maxLength, hint }: DigitsProps) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input type="text" inputMode="numeric" autoComplete="off" value={value} onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, maxLength))} />
+      {hint && <small className="muted small">{hint}</small>}
     </label>
   );
 }

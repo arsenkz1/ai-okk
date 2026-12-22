@@ -351,8 +351,8 @@ test("a review lists the scored criteria and marks the low ones", () => {
   const { CRITERIA_LABELS } = require("../dist/bot/reportText");
   const [first, second] = Object.keys(CRITERIA_LABELS);
   assert.deepEqual(reviewCriteria({ [second]: 3, [first]: 9, unknown: 1 }), [
-    { label: CRITERIA_LABELS[first], score: 9, low: false },
-    { label: CRITERIA_LABELS[second], score: 3, low: true },
+    { key: first, label: CRITERIA_LABELS[first], score: 9, low: false },
+    { key: second, label: CRITERIA_LABELS[second], score: 3, low: true },
   ]);
   assert.deepEqual(reviewCriteria(null), []);
 });
@@ -404,8 +404,9 @@ const attendanceCalls = [];
 const attendanceStore = {
   MAX_GRACE_MINUTES: 120,
   loadDays: async (ids, dates) => [{ managerId: ids[0], date: dates[0], status: "on_time" }, { managerId: ids[0], date: dates[1], status: "unscheduled" }],
-  loadPeople: async () => [{ id: 7 }],
-  listOffices: async () => [],
+  loadPeople: async () => [{ id: 7, name: "Aziz" }],
+  listOffices: async () => [{ id: 1, name: "Bosh ofis" }],
+  updateOffice: async (data) => { attendanceCalls.push(["updateOffice", data]); return true; },
   loadSettings: async () => ({ graceMinutes: 10, liveOnly: false }),
   checkIn: async (input) => {
     attendanceCalls.push(["checkIn", input.managerId, input.source]);
@@ -437,8 +438,10 @@ test("a manager sees and marks only their own days", async (t) => {
 test("an administrator manages everybody's attendance, and broken input is refused", async (t) => {
   t.mock.method(console, "log", () => {});
   attendanceCalls.length = 0;
+  const logged = [];
+  const recordChange = async (actor, change) => { assert.deepEqual(actor, { telegramUserId: "777", source: "app" }); logged.push(change); };
   const week = [SHIFT, SHIFT, SHIFT, SHIFT, SHIFT, null, null];
-  await withServer(miniApp(access(true, null), ON, { attendanceStore }), async (base) => {
+  await withServer(miniApp(access(true, null), ON, { attendanceStore, recordChange }), async (base) => {
     const month = (await get(base, "/api/app/attendance/month?month=2026-12", signedIn())).body;
     assert.deepEqual([month.today, month.days.map((day) => day.status)], ["2026-12-22", ["on_time"]]);
     assert.equal((await get(base, "/api/app/attendance/me?month=2026-12", signedIn())).status, 403);
@@ -447,11 +450,17 @@ test("an administrator manages everybody's attendance, and broken input is refus
       ["day", { managerId: 7, date: "2026-12-22", mark: "came", minute: 540 }],
       ["day", { managerId: 7, date: "2026-12-22", mark: "off" }],
       ["offices", { name: " Bosh ofis ", latitude: 41.3, longitude: 69.2, radiusMeters: 200 }],
+      ["offices/update", { id: 1, name: "Bosh ofis", latitude: 41.3, longitude: 69.2, radiusMeters: 300 }],
       ["offices/remove", { id: 1 }],
       ["settings", { graceMinutes: 15, liveOnly: true }],
     ];
     for (const [path, body] of good) assert.deepEqual((await post(base, `/api/app/attendance/${path}`, body)).body, { ok: true }, path);
-    assert.deepEqual(attendanceCalls.map(([name]) => name), ["saveSchedule", "markDay", "markDay", "addOffice", "removeOffice", "saveSettings"]);
+    assert.deepEqual(attendanceCalls.map(([name]) => name), ["saveSchedule", "markDay", "markDay", "addOffice", "updateOffice", "removeOffice", "saveSettings"]);
+    assert.deepEqual(logged, [
+      { action: "schedule", target: "Aziz", after: "2026-12-23" }, { action: "office_added", target: "Bosh ofis" }, { action: "office_changed", target: "Bosh ofis" },
+      { action: "office_removed", target: "Bosh ofis" }, { action: "attendance_rules", target: "Davomat", before: "10", after: "15+live" },
+    ]);
+    assert.equal((await post(base, "/api/app/attendance/offices/remove", { id: 2 })).status, 404);
     assert.equal(attendanceCalls[0][1].setBy, "777");
     assert.deepEqual(attendanceCalls[1][1], { managerId: 7, date: "2026-12-22", mark: "came", minute: 540, setBy: "777" });
     assert.equal(attendanceCalls[3][1].name, "Bosh ofis");
@@ -468,7 +477,7 @@ test("an administrator manages everybody's attendance, and broken input is refus
     ];
     for (const [path, body] of bad) assert.equal((await post(base, `/api/app/attendance/${path}`, body)).status, 400, JSON.stringify(body));
   });
-  assert.equal(attendanceCalls.length, 6);
+  assert.equal(attendanceCalls.length, 7);
 });
 
 test("with attendance off its addresses do not exist and no screen leads to them", async () => {
@@ -579,8 +588,14 @@ test("plans are set by administrators and ROPs only, for listed managers and san
     for (const over of [{ amountTarget: 0 }, { amountTarget: 1.5 }, { amountTarget: 100_000_000_001 }, { amountTarget: "5" }, { month: "2026-00" }, { managerId: null }]) {
       assert.equal((await post(base, "/api/app/plans", { ...good, ...over })).status, 400, JSON.stringify(over));
     }
+    assert.equal((await post(base, "/api/app/plans", { ...good, amountTarget: null })).status, 403, "only the owner removes a plan");
   });
-  assert.deepEqual(saved, [{ managerId: 7, month: { year: 2026, month: 12 }, amountTarget: 85_000_000 }]);
+  asOwner(t);
+  await withServer(miniApp(access(true, null), {}, deps), async (base) => {
+    assert.equal((await post(base, "/api/app/plans", { ...good, amountTarget: null })).status, 200);
+  });
+  const month = { year: 2026, month: 12 };
+  assert.deepEqual(saved, [{ managerId: 7, month, amountTarget: 85_000_000 }, { managerId: 7, month, amountTarget: null }]);
 });
 
 test("actions with a screen of their own are marked, and only those the user has the screen for", () => {
@@ -620,7 +635,11 @@ function peopleStore() {
     deleteTeam: async (id, actor) => (id === 1 ? record("deleteTeam", { name: "t", members: [] })(id, actor) : null),
     addAdmin: record("addAdmin", "added"),
     removeAdmin: async (id) => ({ 1: "superadmin", 2: "missing" }[id] ?? "removed"),
-    reissueCode: record("code", { code: "123456", managerName: "x" }),
+    reissueCode: async (target, actor) => (target.id === 7 ? record("code", { code: "123456", managerName: "x" })(target, actor) : null),
+    editPerson: async (id, details, actor) => (details.internalNumber === "101" ? "taken" : record("edit", "saved")(id, details, actor)),
+    createPerson: async (input, actor) => (input.amoUserId === 70 ? "taken" : record("create", 12)(input, actor)),
+    deletePerson: async (id, actor) => ({ 8: "in_use", 99: "missing" }[id] ?? record("delete", "saved")(id, actor)),
+    saveTeam: async (input, actor) => (input.id === 99 ? null : record("team", { id: 1, changedRoles: [7] })(input, actor)),
     loadChanges: async (limit) => ({ changes: [], hasMore: false, limit }),
     telegramIdOf: async () => null,
   };
@@ -666,14 +685,14 @@ test("people: an administrator's changes, and what is refused", async () => {
       ["change", 7, { role: "ROP", teamId: null }],
       // A team lead goes with their own team, not with the chosen one.
       ["appoint", 7], ["change", 7, { rate: 9 }],
-      ["code", 70],
+      ["code", { id: 7 }],
       ["deleteTeam", 1],
     ]);
     for (const body of [{}, { id: 7, role: "ADMIN" }, { id: 7, rate: 0 }, { id: 7, rate: "5" }, { id: 7, teamId: 0 }, { id: 7, inReports: 1 }]) {
       assert.equal((await send("update", body)).status, 400, JSON.stringify(body));
     }
     assert.equal((await send("update", { id: 99, role: "ROP" })).status, 404);
-    assert.equal((await send("code", { id: 9 })).status, 404, "no amoCRM user, no code");
+    assert.equal((await send("code", { id: 9 })).status, 404, "no such person, no code");
     assert.equal((await send("teams/remove", { id: 2 })).status, 404);
     assert.equal((await send("admins", { telegramUserId: "@name" })).status, 400);
     assert.equal((await send("admins", { managerId: 7 })).status, 404, "not linked with Telegram");
@@ -681,6 +700,60 @@ test("people: an administrator's changes, and what is refused", async () => {
     assert.equal((await send("admins/remove", { telegramUserId: "2" })).status, 404);
     assert.equal((await get(base, "/api/app/people/log?limit=50", signedIn())).body.limit, 50);
     for (const limit of ["", "0", "501", "x"]) assert.equal((await get(base, `/api/app/people/log?limit=${limit}`, signedIn())).status, 400, limit);
+  });
+});
+
+/** The caller, 777, is the chief administrator for the rest of the test. */
+function asOwner(t) {
+  const before = process.env.ADMIN_TELEGRAM_ID;
+  t.after(() => { if (before === undefined) delete process.env.ADMIN_TELEGRAM_ID; else process.env.ADMIN_TELEGRAM_ID = before; });
+  process.env.ADMIN_TELEGRAM_ID = "777";
+}
+
+const OWNER_REQUESTS = [
+  ["people/update", { id: 7, name: "Aziz" }], ["people/update", { id: 7, rate: null }], ["people/update", { id: 7, active: false }],
+  ["people/create", { name: "Yangi", teamId: null, amoUserId: null, internalNumber: "120" }], ["people/remove", { id: 7 }],
+  ["people/teams/save", { id: null, name: "Yangi", leadId: 7, memberIds: [7] }],
+  ["calls/update", { id: 5, criteria: { painScore: 7 } }], ["calls/remove", { id: 5 }],
+];
+const callStore = (calls) => ({
+  editCall: async (id, changes) => { calls.push(["editCall", id, changes]); if (changes.dealId === 1) throw new Error("amo"); return changes.dealId === 2 ? "no_deal" : "saved"; },
+  deleteCall: async (id) => { calls.push(["deleteCall", id]); return id === 5; },
+});
+
+test("an ordinary administrator cannot do what is the owner's", async () => {
+  const store = peopleStore(), calls = [];
+  await withServer(miniApp(access(true, null), {}, { peopleStore: store, callStore: callStore(calls) }), async (base) => {
+    for (const [url, body] of OWNER_REQUESTS) assert.equal((await post(base, `/api/app/${url}`, body)).status, 403, url);
+    assert.equal((await get(base, "/api/app/me", signedIn())).body.owner, false);
+  });
+  assert.deepEqual([store.calls, calls], [[], []]);
+});
+
+test("the owner edits and deletes people, teams and calls", async (t) => {
+  t.mock.method(console, "error", () => {});
+  asOwner(t);
+  const store = peopleStore(), calls = [];
+  await withServer(miniApp(access(true, null), {}, { peopleStore: store, callStore: callStore(calls) }), async (base) => {
+    const send = (url, body) => post(base, `/api/app/${url}`, body);
+    assert.equal((await get(base, "/api/app/me", signedIn())).body.owner, true);
+    for (const [url, body] of OWNER_REQUESTS) assert.equal((await send(url, body)).status, 200, url);
+    assert.deepEqual(JSON.parse(JSON.stringify(store.calls)).filter(([name]) => name !== "change"), [
+      ["edit", 7, { name: "Aziz" }], ["edit", 7, { active: false }],
+      ["create", { name: "Yangi", teamId: null, amoUserId: null, internalNumber: "120" }], ["delete", 7],
+      ["team", { id: null, name: "Yangi", leadId: 7, memberIds: [7] }],
+    ]);
+    const refused = [
+      ["people/update", { id: 7, internalNumber: "101" }, 409, "taken"], ["people/update", { id: 7, name: " " }, 400, "invalid"],
+      ["people/update", { id: 7, internalNumber: "+998" }, 400, "invalid"], ["people/update", { id: 7, amoUserId: 3_000_000_000 }, 400, "invalid"],
+      ["people/create", { name: "A", teamId: null, amoUserId: 70, internalNumber: null }, 409, "taken"],
+      ["people/remove", { id: 8 }, 409, "in_use"], ["people/remove", { id: 99 }, 404, "not_found"],
+      ["people/teams/save", { id: 99, name: "A", leadId: null, memberIds: [] }, 404, "not_found"],
+      ["calls/update", { id: 5, dealId: 1 }, 503, "amo_unavailable"], ["calls/update", { id: 5, dealId: 2 }, 404, "no_deal"],
+      ["calls/update", { id: 5, criteria: { painScore: 11 } }, 400, "invalid"], ["calls/update", { id: 5, criteria: { other: 5 } }, 400, "invalid"],
+      ["calls/remove", { id: 6 }, 404, "not_found"],
+    ];
+    for (const [url, body, status, error] of refused) assert.deepEqual(await send(url, body), { status, body: { error } }, JSON.stringify(body));
   });
 });
 

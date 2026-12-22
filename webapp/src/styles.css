@@ -721,6 +721,10 @@ button:focus-visible {
   padding: var(--space-4);
 }
 
+.form--plain {
+  padding: 0;
+}
+
 .field {
   display: grid;
   gap: var(--space-1);
@@ -1108,6 +1112,21 @@ input[type="checkbox"] {
   padding: 0 var(--space-4) var(--space-4);
 }
 
+.members {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.members li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
 .confirm {
   display: grid;
   gap: var(--space-3);
@@ -1286,6 +1305,29 @@ textarea {
   font: inherit;
   resize: none;
   field-sizing: content;
+}
+
+.textarea--tall {
+  min-height: 112px;
+  max-height: none;
+}
+
+.scores {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+
+.scores legend {
+  float: left;
+  font-weight: 700;
+}
+
+.scores label {
+  display: grid;
+  grid-template-columns: 1fr 88px;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 textarea::placeholder {

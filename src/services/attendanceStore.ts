@@ -73,6 +73,12 @@ export async function addOffice(office: Omit<Office, "id">, database: Database =
   await database.attendanceOffice.create({ data: office });
 }
 
+/** False when there is no such office. */
+export async function updateOffice({ id, ...office }: Office, database: Database = prisma): Promise<boolean> {
+  const { count } = await database.attendanceOffice.updateMany({ where: { id }, data: office });
+  return count > 0;
+}
+
 export async function removeOffice(id: number, database: Database = prisma): Promise<void> {
   await database.attendanceOffice.deleteMany({ where: { id } });
 }

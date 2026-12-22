@@ -62,8 +62,8 @@ export async function setManagerPlan(input: {
   month: PlanMonth;
   amountTarget: number;
   setByTelegramUserId?: string | null;
-}): Promise<void> {
-  await prisma.salesPlan.upsert({
+}, db: Pick<typeof prisma, "salesPlan"> = prisma): Promise<void> {
+  await db.salesPlan.upsert({
     where: {
       managerId_year_month: {
         managerId: input.managerId,

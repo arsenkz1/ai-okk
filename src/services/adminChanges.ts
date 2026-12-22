@@ -19,7 +19,24 @@ export type ChangeAction =
   | "admin_removed"
   | "phoenix"
   | "phoenix_limit"
-  | "phoenix_sweep";
+  | "phoenix_sweep"
+  | "person_added"
+  | "person_deleted"
+  | "name"
+  | "amo_id"
+  | "extension"
+  | "active"
+  | "sync"
+  | "team_name"
+  | "team_lead"
+  | "plan"
+  | "call_edited"
+  | "call_deleted"
+  | "office_added"
+  | "office_changed"
+  | "office_removed"
+  | "schedule"
+  | "attendance_rules";
 
 export interface Actor {
   telegramUserId: string;

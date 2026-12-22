@@ -29,6 +29,10 @@ export interface AppPerson {
   telegram: "linked" | "issued" | "none";
   /** Codes are issued by amoCRM user. */
   amoUserId: number | null;
+  /** OnlinePBX extension. */
+  internalNumber: string | null;
+  /** Kept by hand: the OnlinePBX sync does not touch this person. */
+  syncLocked: boolean;
   /** Only for those who may set it. */
   rate: number | null;
 }
@@ -87,6 +91,8 @@ export async function loadPeople(access: Access): Promise<AppPeople> {
       inReports: !manager.excludeFromReports,
       telegram: manager.telegramLinks.some((link) => link.status === "used") ? "linked" : manager.telegramLinks.length > 0 ? "issued" : "none",
       amoUserId: manager.amoUserId,
+      internalNumber: manager.internalNumber,
+      syncLocked: manager.syncLocked,
       rate: can.rates && manager.fixedMonthlyRate !== null ? Number(manager.fixedMonthlyRate) : null,
     })),
     teams: teams.map(({ id, name, teamLeadId }) => ({ id, name, leadId: teamLeadId })),

@@ -19,7 +19,7 @@ import {
   getInactivityMovementSwitch,
 } from "../../services/inactivityMovementSwitch";
 import { setPhoenixLimit, switchPhoenix, switchPhoenixCap } from "../../services/phoenixControl";
-import { changePerson } from "../../services/administration";
+import { changePerson, changePlan } from "../../services/administration";
 import { recordChange, type Actor } from "../../services/adminChanges";
 import {
   buildSweepKeyboard,
@@ -40,7 +40,6 @@ import {
   getManagerPlans,
   parsePlanAmount,
   parsePlanMonth,
-  setManagerPlan,
   type PlanMonth,
 } from "../../services/salesPlan";
 import { findLinkedManager, hasRole, resolveAccess } from "../access";
@@ -555,12 +554,7 @@ export function registerPerformanceHandlers(bot: TelegramBot): void {
       return;
     }
 
-    await setManagerPlan({
-      managerId: manager.id,
-      month,
-      amountTarget,
-      setByTelegramUserId: String(msg.from!.id),
-    });
+    await changePlan({ managerId: manager.id, month, amountTarget }, { telegramUserId: String(msg.from!.id), source: "bot" });
 
     await bot.sendMessage(
       msg.chat.id,

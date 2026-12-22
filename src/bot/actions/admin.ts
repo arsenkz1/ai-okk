@@ -241,7 +241,7 @@ defineAction({
   confirmLabel: ([amoUserId]) => `amoCRM ID ${amoUserId}`,
   command: { pattern: /\/reset_code (\d+)/, usage: "/reset_code <amo_id>", description: "menejer uchun yangi kod yaratish" },
   async run(ctx) {
-    const result = await reissueCode(parseInt(ctx.args[0]), actorOf(ctx.telegramUserId));
+    const result = await reissueCode({ amoUserId: parseInt(ctx.args[0]) }, actorOf(ctx.telegramUserId));
     if (!result) {
       await ctx.bot.sendMessage(ctx.chatId, `❌ amoCRM ID ${ctx.args[0]} bilan menejer topilmadi.`);
       return;

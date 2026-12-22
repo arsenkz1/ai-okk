@@ -6,6 +6,8 @@ import { hasRole, resolveAccess as resolveAccessFromDb, type Access } from "../b
 import { isSalesManager } from "../bot/actions/salary";
 import { attendanceEnabled } from "../services/attendance";
 import * as defaultAttendanceStore from "../services/attendanceStore";
+import { isSuperadmin } from "../services/administration";
+import type { recordChange } from "../services/adminChanges";
 import { getManagerFixedRate } from "../services/managerRate";
 import { summarizeError } from "../services/errorSummary";
 import { formatPlanMonth, MAX_PLAN_AMOUNT, parsePlanMonth } from "../services/salesPlan";
@@ -13,6 +15,7 @@ import { webAppEnabled, webAppEnabledFor } from "./config";
 import { verifyInitData } from "./initData";
 import { createAttendanceRoutes, type AttendanceStore } from "./attendanceRoutes";
 import { loadCallReview, loadCalls, parseCallQuery } from "./calls";
+import { createCallRoutes, type CallStore } from "./callRoutes";
 import { createCoachRoutes, type CoachStore } from "./coachRoutes";
 import { fail } from "./errors";
 import { launchAction } from "./launch";
@@ -51,6 +54,8 @@ export interface MiniAppDependencies {
   loadPlans: typeof loadPlans;
   savePlan: typeof savePlan;
   attendanceStore?: AttendanceStore;
+  recordChange?: typeof recordChange;
+  callStore?: CallStore;
   coachStore?: CoachStore;
   peopleStore?: PeopleStore;
   phoenixStore?: PhoenixStore;
@@ -82,7 +87,8 @@ const defaultDependencies: MiniAppDependencies = {
 const planBody = z.object({
   managerId: z.number().int().positive(),
   month: z.string(),
-  amountTarget: z.number().int().positive().max(MAX_PLAN_AMOUNT),
+  /** Null removes the plan; the owner only. */
+  amountTarget: z.number().int().positive().max(MAX_PLAN_AMOUNT).nullable(),
 });
 
 /** Set by the auth middleware; only handlers behind it may call this. */
@@ -220,12 +226,14 @@ export function createMiniAppRouter(bot: TelegramBot, overrides: Partial<MiniApp
     const month = parsed.success ? parsePlanMonth(parsed.data.month) : null;
     if (!parsed.success || !month) return fail(res, 400, "invalid");
     const { managerId, amountTarget } = parsed.data;
+    if (amountTarget === null && !isSuperadmin(access.telegramUserId)) return fail(res, 403, "forbidden");
     if (!(await deps.savePlan(access, { managerId, month, amountTarget }))) return fail(res, 404, "not_found");
-    console.log(`[MiniApp] plan of manager ${managerId} for ${formatPlanMonth(month)} set by ${access.telegramUserId}`);
+    console.log(`[MiniApp] plan of manager ${managerId} for ${formatPlanMonth(month)} ${amountTarget === null ? "removed" : "set"} by ${access.telegramUserId}`);
     res.json({ ok: true });
   });
 
-  api.use("/attendance", createAttendanceRoutes({ env: deps.env, now: deps.now, store: deps.attendanceStore }));
+  api.use("/calls", createCallRoutes(deps.callStore));
+  api.use("/attendance", createAttendanceRoutes({ env: deps.env, now: deps.now, store: deps.attendanceStore, record: deps.recordChange }));
   api.use("/coach", createCoachRoutes({ now: deps.now, store: deps.coachStore }));
   api.use("/people", createPeopleRoutes(bot, deps.peopleStore));
   api.use("/phoenix", createPhoenixRoutes({ env: deps.env, store: deps.phoenixStore }));

@@ -1,12 +1,11 @@
 import { useRef, useState } from "react";
-import { apiPost } from "./api";
 import { todayDate } from "./attendance";
 import { MonthSwitch } from "./Calendar";
-import { errorText } from "./errors";
 import { formatMoney } from "./format";
-import { Amount, ErrorCard, LoadingCard, Select } from "./parts";
+import { Amount, Confirm, ErrorCard, LoadingCard, Select, useOwner } from "./parts";
 import { ScreenHeader } from "./ScreenHeader";
 import { useApi } from "./useApi";
+import { useSave } from "./useSave";
 
 /** Mirrors `AppPlan` in src/miniapp/plans.ts. */
 interface Plan {
@@ -88,21 +87,13 @@ interface PlanEditorProps {
 
 function PlanEditor({ plan, month, onSaved, onClose }: PlanEditorProps) {
   const [digits, setDigits] = useState(plan.target === null ? "" : String(plan.target));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const isOwner = useOwner();
+  const { busy, error, save } = useSave(onSaved);
   const amountTarget = Number(digits);
 
-  async function save(): Promise<void> {
-    setBusy(true);
-    setError(null);
-    try {
-      await apiPost("/plans", { managerId: plan.managerId, month, amountTarget });
-      await onSaved();
-      onClose();
-    } catch (failure) {
-      setError(errorText(failure));
-      setBusy(false);
-    }
+  /** Null removes the plan. */
+  async function submit(amount: number | null): Promise<void> {
+    if (await save("/plans", { managerId: plan.managerId, month, amountTarget: amount })) onClose();
   }
 
   return (
@@ -110,7 +101,7 @@ function PlanEditor({ plan, month, onSaved, onClose }: PlanEditorProps) {
       className="editor"
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        void submit(amountTarget);
       }}
     >
       <Amount label="Oylik reja, so'm" value={digits} onChange={setDigits} maxLength={11} />
@@ -123,6 +114,9 @@ function PlanEditor({ plan, month, onSaved, onClose }: PlanEditorProps) {
       <button type="submit" className="button" disabled={busy || amountTarget === 0 || amountTarget === plan.target}>
         {busy ? "Saqlanmoqda…" : "Saqlash"}
       </button>
+      {isOwner && plan.target !== null && (
+        <Confirm label="Rejani o'chirish" question="Menejer bu oy rejasiz qoladi. Bajarilgan sotuvlar o'zgarmaydi." yes="Ha, o'chirish" busy={busy} onYes={() => void submit(null)} />
+      )}
     </form>
   );
 }

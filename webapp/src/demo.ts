@@ -18,6 +18,7 @@ const manager: Profile = {
   name: "Abdurahmonov Muhammadyusuf Shohjahon o'g'li",
   role: "manager",
   roles: ["manager"],
+  owner: false,
   team: "Yunusobod jamoasi",
   screens: ["calls", "coach", "attendance", "salary"],
   sections: [
@@ -39,6 +40,7 @@ const manager: Profile = {
 };
 
 const admin: Profile = {
+  owner: true,
   name: "Dilnoza",
   role: "admin",
   roles: ["admin"],
@@ -147,10 +149,12 @@ function demoCalls(path: string, isAdmin: boolean) {
 
 const demoReview = (id: number) => ({
   ...demoCall(id - 1, true),
+  managerId: ((id - 1) % people.length) + 1,
+  dealId: 48_210_733,
   dealUrl: "https://example.amocrm.ru/leads/detail/1",
   summary: "Mijoz farzandi uchun ingliz tili kursini so'radi. Narx aytilgach, o'ylab ko'rishini bildirdi, keyingi qo'ng'iroq kelishilmadi.",
   criteria: [["Salomlashish", 9], ["Ehtiyojni aniqlash", 6], ["Og'riqlarni topish", 3], ["Taqdimot", 7], ["E'tirozlar bilan ishlash", 5], ["Yopish urinishi", 4]]
-    .map(([label, score]) => ({ label, score, low: Number(score) <= 5 })),
+    .map(([label, score], index) => ({ key: `k${index}`, label, score, low: Number(score) <= 5 })),
   strengths: ["Suhbatni o'z ismi va markaz nomi bilan boshladi.", "Kurs jadvalini aniq tushuntirdi."],
   weaknesses: ["Narxni ehtiyoj aniqlanmasdan oldin aytdi.", "Keyingi qadam uchun sana belgilamadi."],
   advice: ["Narxdan oldin so'rang: «Farzandingizga ingliz tili nima uchun kerak?»", "Suhbat oxirida aniq kun va soatni kelishing."],
@@ -239,7 +243,7 @@ const demoPeople = (isAdmin: boolean) => ({
   can: { manage: isAdmin, rates: true, reports: isAdmin },
   people: people.filter((person) => isAdmin || person.teamId === 1).map(({ id, name, teamId }) => ({
     id, name, teamId: id === 7 ? null : teamId, role: id === 2 ? "TEAMLEAD" : id === 4 ? "ROP" : "MANAGER",
-    active: id !== 6, inReports: id !== 4, telegram: id === 5 ? "issued" : id === 7 ? "none" : "linked", amoUserId: 12_695_650 + id, rate: id > 4 ? null : 2_500_000 + id * 250_000,
+    active: id !== 6, inReports: id !== 4, telegram: id === 5 ? "issued" : id === 7 ? "none" : "linked", amoUserId: 12_695_650 + id, internalNumber: id === 6 ? null : String(100 + id), syncLocked: id === 3, rate: id > 4 ? null : 2_500_000 + id * 250_000,
   })),
   teams: [{ id: 1, name: "Yunusobod jamoasi", leadId: 3 }, { id: 2, name: "Chilonzor jamoasi", leadId: 2 }].filter((team) => isAdmin || team.id === 1),
   admins: isAdmin ? [
@@ -251,6 +255,7 @@ const demoPeople = (isAdmin: boolean) => ({
 const demoLog = {
   hasMore: true,
   changes: [
+    ["plan", "Karimova Nilufar, 2026-12", "80000000", "85000000"], ["call_edited", "Rasulov Jasur, 2026-12-21 14:35", "58", "66"], ["sync", "Saidova Madina", "yes", "no"], ["attendance_rules", "Davomat", "10", "15+live"], ["team_lead", "Chilonzor jamoasi", null, "Karimova Nilufar"],
     ["phoenix_limit", null, "50", "30"], ["rate", people[0].name, null, "2750000"], ["role", "Karimova Nilufar", "MANAGER", "TEAMLEAD"],
     ["team", "Zokirov Otabek", "Chilonzor jamoasi", null], ["code", "Tosheva Kamola", null, null], ["phoenix", null, "off", "on"], ["phoenix_sweep", null, null, "41"],
   ].map(([action, target, before, after], index) => ({
@@ -312,6 +317,7 @@ export function demoRequest(state: string, path: string, body?: unknown): Promis
   if (state === "failed") return Promise.reject(new ApiError("network"));
 
   if (path.startsWith("/calls?")) return Promise.resolve(demoCalls(path, isAdmin));
+  if (path === "/calls/update" || path === "/calls/remove") return Promise.resolve({ ok: true });
   if (path.startsWith("/calls/")) return Promise.resolve(demoReview(Number(path.split("/")[2])));
   if (path.startsWith("/rating/revenue")) {
     return Promise.resolve(people.map(({ id }) => ({ managerId: id, wonCount: id === 6 ? null : 9 - id, wonAmount: id === 6 ? null : 61_400_000 - id * 7_300_000 })));
@@ -321,6 +327,8 @@ export function demoRequest(state: string, path: string, body?: unknown): Promis
   if (path === "/plans") return Promise.resolve({ ok: true });
   if (path.startsWith("/plans")) return Promise.resolve(demoPlans());
   if (path.startsWith("/coach")) return demoCoach(path, isAdmin, body);
+  if (path === "/people/create") return Promise.resolve({ id: 5 });
+  if (path === "/people/remove") return Promise.reject(new ApiError("in_use"));
   if (path === "/people/code") return Promise.resolve({ code: "483920" });
   if (path.startsWith("/people/log")) return Promise.resolve(demoLog);
   if (path === "/people") return Promise.resolve(demoPeople(isAdmin));

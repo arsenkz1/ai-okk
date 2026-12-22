@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Amount, Confirm, Select } from "./parts";
+import { Amount, Confirm, Digits, Select, useOwner } from "./parts";
 import { ROLE_NAMES, type PeopleData, type PersonRole, type PersonRow } from "./People";
 import { ScreenHeader } from "./ScreenHeader";
 import { useSave } from "./useSave";
@@ -10,6 +10,12 @@ interface Draft {
   teamId?: number | null;
   rate?: string;
   inReports?: boolean;
+  // The owner only.
+  name?: string;
+  amoId?: string;
+  extension?: string;
+  active?: boolean;
+  synced?: boolean;
 }
 
 const TELEGRAM: Record<PersonRow["telegram"], string> = { linked: "Ulangan", issued: "Kodni hali kiritmagan", none: "Ulanmagan" };
@@ -26,6 +32,7 @@ export function PersonScreen({ person, data, onBack, onChanged }: PersonScreenPr
   const [draft, setDraft] = useState<Draft>({});
   const [saved, setSaved] = useState(false);
   const { busy, error, save } = useSave(onChanged);
+  const isOwner = useOwner();
 
   const edit = (fields: Draft): void => {
     setSaved(false);
@@ -38,14 +45,30 @@ export function PersonScreen({ person, data, onBack, onChanged }: PersonScreenPr
   const inReports = draft.inReports ?? person.inReports;
   const ownTeam = teams.find((team) => team.leadId === person.id);
 
+  const name = draft.name ?? person.name;
+  const amoId = draft.amoId ?? String(person.amoUserId ?? "");
+  const extension = draft.extension ?? person.internalNumber ?? "";
+  const active = draft.active ?? person.active;
+  // What was set by hand must not be undone by the next sync.
+  const byHand = {
+    ...(name.trim() !== person.name && { name: name.trim() }),
+    ...(extension !== (person.internalNumber ?? "") && { internalNumber: extension || null }),
+    ...(active !== person.active && { active }),
+  };
+  const isByHand = Object.keys(byHand).length > 0;
+  const synced = !isByHand && (draft.synced ?? !person.syncLocked);
+
   const changes = {
+    ...byHand,
+    ...(amoId !== String(person.amoUserId ?? "") && { amoUserId: amoId === "" ? null : Number(amoId) }),
+    ...(!isByHand && synced === person.syncLocked && { syncLocked: !synced }),
     ...(role !== person.role && { role }),
     // A team lead goes with their own team.
     ...(role !== "TEAMLEAD" && teamId !== person.teamId && { teamId }),
-    ...(Number(rate) !== (person.rate ?? 0) && { rate: Number(rate) }),
+    ...(Number(rate) !== (person.rate ?? 0) && { rate: rate === "" && isOwner ? null : Number(rate) }),
     ...(inReports !== person.inReports && { inReports }),
   };
-  const ready = Object.keys(changes).length > 0 && changes.rate !== 0;
+  const ready = Object.keys(changes).length > 0 && changes.rate !== 0 && name.trim() !== "";
 
   async function submit(): Promise<void> {
     if (!(await save("/people/update", { id: person.id, ...changes }))) return;
@@ -59,7 +82,7 @@ export function PersonScreen({ person, data, onBack, onChanged }: PersonScreenPr
       <dl className="card pairs totals">
         <div className="pair"><dt>Telegram</dt><dd>{TELEGRAM[person.telegram]}</dd></div>
         {!can.manage && <div className="pair"><dt>Jamoa</dt><dd>{teams.find((team) => team.id === person.teamId)?.name ?? "yo'q"}</dd></div>}
-        {person.amoUserId !== null && <div className="pair"><dt>amoCRM ID</dt><dd>{person.amoUserId}</dd></div>}
+        {!isOwner && person.amoUserId !== null && <div className="pair"><dt>amoCRM ID</dt><dd>{person.amoUserId}</dd></div>}
       </dl>
       <form
         className="card form"
@@ -68,6 +91,12 @@ export function PersonScreen({ person, data, onBack, onChanged }: PersonScreenPr
           void submit();
         }}
       >
+        {isOwner && (
+          <label className="field">
+            <span>Ism</span>
+            <input type="text" autoComplete="off" maxLength={120} value={name} onChange={(event) => edit({ name: event.target.value })} />
+          </label>
+        )}
         {can.manage && (
           <>
             <label className="field">
@@ -83,6 +112,12 @@ export function PersonScreen({ person, data, onBack, onChanged }: PersonScreenPr
           </>
         )}
         {can.rates && <Amount label="Oylik stavka, so'm" value={rate} onChange={(digits) => edit({ rate: digits })} maxLength={11} />}
+        {isOwner && (
+          <>
+            <Digits label="amoCRM ID" value={amoId} maxLength={10} onChange={(digits) => edit({ amoId: digits })} hint="Bitimlar va tushum shu raqam bo'yicha hisoblanadi." />
+            {active && <Digits label="Ichki raqam (OnlinePBX)" value={extension} maxLength={10} onChange={(digits) => edit({ extension: digits })} hint="Qo'ng'iroqlar xodimga shu raqam bo'yicha yoziladi." />}
+          </>
+        )}
         {can.reports && (
           <label className="check">
             <input type="checkbox" checked={inReports} onChange={() => edit({ inReports: !inReports })} />
@@ -92,12 +127,51 @@ export function PersonScreen({ person, data, onBack, onChanged }: PersonScreenPr
             </span>
           </label>
         )}
+        {isOwner && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={active} onChange={() => edit({ active: !active, extension: undefined })} />
+              <span>
+                <b>Ishlaydi</b>
+                <span className="muted small">O'chirilsa, bot va ilovaga kira olmaydi, ichki raqami bo'shaydi. Tarixi saqlanadi.</span>
+              </span>
+            </label>
+            {person.amoUserId !== null && (
+              <label className="check">
+                <input type="checkbox" checked={synced} disabled={isByHand} onChange={() => edit({ synced: !synced })} />
+                <span>
+                  <b>OnlinePBX yangilab tursin</b>
+                  <span className="muted small">Har kuni ism, ichki raqam va holat OnlinePBX dan olinadi. Ularni qo'lda o'zgartirsangiz, bu o'chadi.</span>
+                </span>
+              </label>
+            )}
+          </>
+        )}
         {error && <p className="notice--error small" role="alert">{error}</p>}
         <div role="status">{saved && <p className="small">Saqlandi.</p>}</div>
         <button type="submit" className="button" disabled={!ready || busy}>{busy ? "Saqlanmoqda…" : "Saqlash"}</button>
       </form>
-      {can.manage && person.active && person.amoUserId !== null && <AccessCode person={person} onChanged={onChanged} />}
+      {can.manage && person.active && <AccessCode person={person} onChanged={onChanged} />}
+      {isOwner && <RemovePerson person={person} onChanged={onChanged} onRemoved={onBack} />}
     </main>
+  );
+}
+
+function RemovePerson({ person, onChanged, onRemoved }: { person: PersonRow; onChanged: () => Promise<void>; onRemoved: () => void }) {
+  const { busy, error, save } = useSave(onChanged);
+  return (
+    <section className="block">
+      <Confirm
+        label="Xodimni o'chirish"
+        question={person.amoUserId === null || person.syncLocked
+          ? "Faqat xato qo'shilgan xodim uchun: tarixi bo'lsa, o'chmaydi. Ishdan ketgan bo'lsa, «Ishlaydi» belgisini oling."
+          : "Faqat xato qo'shilgan xodim uchun: tarixi bo'lsa, o'chmaydi. OnlinePBX da qolgan bo'lsa, ertaga yana paydo bo'ladi."}
+        yes="Ha, o'chirish"
+        busy={busy}
+        onYes={() => void save("/people/remove", { id: person.id }).then((removed) => removed && onRemoved())}
+      />
+      {error && <p className="notice--error small" role="alert">{error}</p>}
+    </section>
   );
 }
 

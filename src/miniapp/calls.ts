@@ -28,9 +28,11 @@ export interface CallList {
 }
 
 export interface CallReview extends CallRow {
+  managerId: number | null;
+  dealId: number | null;
   dealUrl: string | null;
   summary: string | null;
-  criteria: Array<{ label: string; score: number; low: boolean }>;
+  criteria: Array<{ key: string; label: string; score: number; low: boolean }>;
   strengths: string[];
   weaknesses: string[];
   advice: string[];
@@ -122,7 +124,7 @@ export function reviewCriteria(criteria: unknown): CallReview["criteria"] {
   const low = new Set(getWeakAreas(criteria));
   return Object.entries(CRITERIA_LABELS).flatMap(([key, label]) => {
     const score = scores[key];
-    return typeof score === "number" ? [{ label, score, low: low.has(label) }] : [];
+    return typeof score === "number" ? [{ key, label, score, low: low.has(label) }] : [];
   });
 }
 
@@ -131,13 +133,15 @@ export async function loadCallReview(access: Access, callId: number): Promise<Ca
   const { managerIds } = await resolveScope(access);
   const call = await prisma.call.findFirst({
     where: { id: callId, managerId: { in: managerIds } },
-    select: { ...rowSelect, analysis: true },
+    select: { ...rowSelect, managerId: true, analysis: true },
   });
   if (!call?.analysis) return null;
   const { analysis } = call;
   const baseUrl = process.env.AMOCRM_BASE_URL?.trim().replace(/\/+$/, "");
   return {
     ...toRow(call, analysis.overallScore),
+    managerId: call.managerId,
+    dealId: call.dealId,
     dealUrl: call.dealId && baseUrl?.startsWith("https://") ? `${baseUrl}/leads/detail/${call.dealId}` : null,
     summary: analysis.summary?.trim() || null,
     criteria: reviewCriteria(analysis.criteria),

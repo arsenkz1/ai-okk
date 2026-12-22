@@ -2,6 +2,7 @@ import express, { Router, type NextFunction, type Request, type Response } from 
 import { z } from "zod";
 import type { Access } from "../bot/access";
 import { canManageAttendance } from "../bot/handlers/attendance";
+import { recordChange, type Change } from "../services/adminChanges";
 import { attendanceEnabled, isLocalDate, localDate, monthDates } from "../services/attendance";
 import * as attendanceStore from "../services/attendanceStore";
 import { fail } from "./errors";
@@ -43,6 +44,7 @@ const officeBody = z.object({
   longitude,
   radiusMeters: z.number().int().min(30).max(5_000),
 });
+const officeEditBody = officeBody.extend({ id });
 const settingsBody = z.object({
   graceMinutes: z.number().int().min(0).max(attendanceStore.MAX_GRACE_MINUTES),
   liveOnly: z.boolean(),
@@ -51,9 +53,9 @@ const settingsBody = z.object({
 const accessOf = (res: Response): Access => res.locals.miniApp.access as Access;
 
 export function createAttendanceRoutes(
-  options: { env: NodeJS.ProcessEnv; now: () => Date; store?: AttendanceStore },
+  options: { env: NodeJS.ProcessEnv; now: () => Date; store?: AttendanceStore; record?: typeof recordChange },
 ): Router {
-  const { env, now, store = attendanceStore } = options;
+  const { env, now, store = attendanceStore, record = recordChange } = options;
   const router = Router();
   router.use(express.json({ limit: "32kb" }));
   router.use((_req, res, next) => (attendanceEnabled(env) ? next() : fail(res, 404, "not_found")));
@@ -111,22 +113,45 @@ export function createAttendanceRoutes(
     res.json({ today, people, days: days.filter((day) => day.status !== "unscheduled"), offices, settings });
   });
 
-  /** Validates, writes, answers `{ ok: true }`. */
-  const write = <T>(schema: z.ZodType<T>, save: (data: T, setBy: string) => Promise<void>) => async (req: Request, res: Response): Promise<void> => {
+  /** Validates, writes, answers `{ ok: true }`. What `save` returns goes to the log of changes; null means nothing was found. */
+  const write = <T>(schema: z.ZodType<T>, save: (data: T, setBy: string) => Promise<Change | null | void>) => async (req: Request, res: Response): Promise<void> => {
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) return fail(res, 400, "invalid");
     const { telegramUserId } = accessOf(res);
-    await save(parsed.data, telegramUserId);
+    const change = await save(parsed.data, telegramUserId);
+    if (change === null) return fail(res, 404, "not_found");
+    if (change) await record({ telegramUserId, source: "app" }, change);
     // Who changed what stays in the log, without coordinates or names.
     console.log(`[Attendance] ${req.path} by ${telegramUserId}`);
     res.json({ ok: true });
   };
 
-  manage.post("/schedule", write(scheduleBody, (data, setBy) => store.saveSchedule({ ...data, setBy })));
+  const rulesText = ({ graceMinutes, liveOnly }: attendanceStore.AttendanceSettings): string => `${graceMinutes}${liveOnly ? "+live" : ""}`;
+
+  manage.post("/schedule", write(scheduleBody, async (data, setBy) => {
+    await store.saveSchedule({ ...data, setBy });
+    const names = (await store.loadPeople(localDate(now()))).filter((person) => data.managerIds.includes(person.id)).map((person) => person.name);
+    return { action: "schedule", target: names.length > 3 ? `${names.length} menejer` : names.join(", "), after: data.effectiveFrom };
+  }));
   manage.post("/day", write(dayBody, (data, setBy) => store.markDay({ ...data, setBy })));
-  manage.post("/offices", write(officeBody, (data) => store.addOffice(data)));
-  manage.post("/offices/remove", write(z.object({ id }), (data) => store.removeOffice(data.id)));
-  manage.post("/settings", write(settingsBody, (data) => store.saveSettings(data)));
+  manage.post("/offices", write(officeBody, async (data) => {
+    await store.addOffice(data);
+    return { action: "office_added", target: data.name };
+  }));
+  manage.post("/offices/update", write(officeEditBody, async (data) => (
+    (await store.updateOffice(data)) ? { action: "office_changed", target: data.name } : null
+  )));
+  manage.post("/offices/remove", write(z.object({ id }), async (data) => {
+    const office = (await store.listOffices()).find((item) => item.id === data.id);
+    if (!office) return null;
+    await store.removeOffice(data.id);
+    return { action: "office_removed", target: office.name };
+  }));
+  manage.post("/settings", write(settingsBody, async (data) => {
+    const before = rulesText(await store.loadSettings());
+    await store.saveSettings(data);
+    return { action: "attendance_rules", target: "Davomat", before, after: rulesText(data) };
+  }));
   router.use(manage);
 
   return router;

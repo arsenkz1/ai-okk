@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Office, TeamMonth } from "./attendance";
+import { Confirm } from "./parts";
 import { currentPosition } from "./telegram";
 import { useSave } from "./useSave";
 
@@ -27,18 +28,23 @@ export function AttendanceSettings({ offices, settings, onChanged }: AttendanceS
 }
 
 function OfficeRow({ office, onChanged }: { office: Office; onChanged: () => Promise<void> }) {
-  const [asking, setAsking] = useState(false);
+  const [open, setOpen] = useState(false);
   const { busy, error, save } = useSave(onChanged);
   return (
-    <li className="row row--static">
-      <span className="row__text">
-        <span className="row__label">{office.name}</span>
-        <span className="row__hint">{office.latitude.toFixed(5)}, {office.longitude.toFixed(5)}, radius {office.radiusMeters} m</span>
-        {error && <span className="notice--error small" role="alert">{error}</span>}
-      </span>
-      <button type="button" className="link" disabled={busy} onClick={() => (asking ? void save("/attendance/offices/remove", { id: office.id }) : setAsking(true))}>
-        {asking ? "Ha, o'chirilsin" : "O'chirish"}
+    <li>
+      <button type="button" className="row" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="row__text">
+          <span className="row__label">{office.name}</span>
+          <span className="row__hint">{office.latitude.toFixed(5)}, {office.longitude.toFixed(5)}, radius {office.radiusMeters} m</span>
+        </span>
       </button>
+      {open && (
+        <div className="editor">
+          <OfficeForm office={office} onChanged={onChanged} onSaved={() => setOpen(false)} />
+          <Confirm label="Ofisni o'chirish" question="Bu ofisda endi kelganini belgilab bo'lmaydi. Oldingi davomat saqlanadi." yes="Ha, o'chirish" busy={busy} onYes={() => void save("/attendance/offices/remove", { id: office.id })} />
+          {error && <p className="notice--error small" role="alert">{error}</p>}
+        </div>
+      )}
     </li>
   );
 }
@@ -51,10 +57,17 @@ export function parseCoordinates(text: string): { latitude: number; longitude: n
   return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
 }
 
-function OfficeForm({ onChanged }: { onChanged: () => Promise<void> }) {
-  const [name, setName] = useState("");
-  const [place, setPlace] = useState("");
-  const [radius, setRadius] = useState("200");
+interface OfficeFormProps {
+  /** Without one it adds a new office. */
+  office?: Office;
+  onChanged: () => Promise<void>;
+  onSaved?: () => void;
+}
+
+function OfficeForm({ office, onChanged, onSaved }: OfficeFormProps) {
+  const [name, setName] = useState(office?.name ?? "");
+  const [place, setPlace] = useState(office ? `${office.latitude}, ${office.longitude}` : "");
+  const [radius, setRadius] = useState(String(office?.radiusMeters ?? 200));
   const [locating, setLocating] = useState(false);
   const { busy, error, setError, save } = useSave(onChanged);
   const point = parseCoordinates(place);
@@ -77,12 +90,14 @@ function OfficeForm({ onChanged }: { onChanged: () => Promise<void> }) {
 
   return (
     <form
-      className="card form"
+      className={office ? "form form--plain" : "card form"}
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready) return;
-        void save("/attendance/offices", { name: name.trim(), ...point, radiusMeters }).then((saved) => {
+        void save(office ? "/attendance/offices/update" : "/attendance/offices", { id: office?.id, name: name.trim(), ...point, radiusMeters }).then((saved) => {
           if (!saved) return;
+          onSaved?.();
+          if (office) return;
           setName("");
           setPlace("");
         });
@@ -104,7 +119,7 @@ function OfficeForm({ onChanged }: { onChanged: () => Promise<void> }) {
         <input type="text" inputMode="numeric" value={radius} onChange={(event) => setRadius(event.target.value.replace(/\D/g, "").slice(0, 4))} />
       </label>
       {error && <p className="notice--error small" role="alert">{error}</p>}
-      <button type="submit" className="button" disabled={!ready || busy}>{busy ? "Saqlanmoqda…" : "Ofis qo'shish"}</button>
+      <button type="submit" className="button" disabled={!ready || busy}>{busy ? "Saqlanmoqda…" : office ? "Saqlash" : "Ofis qo'shish"}</button>
     </form>
   );
 }

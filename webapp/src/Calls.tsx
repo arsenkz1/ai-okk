@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from "react";
 import type { Period } from "./api";
+import { CallEditor } from "./CallEditor";
 import { formatCallLength, formatDateTime } from "./format";
 import { Chevron } from "./icons";
-import { Chips, ErrorCard, LoadingCard, PERIODS, Select } from "./parts";
+import { Chips, ErrorCard, LoadingCard, PERIODS, Select, useOwner } from "./parts";
 import { ScreenHeader } from "./ScreenHeader";
 import { useApi } from "./useApi";
 
@@ -24,10 +25,12 @@ interface CallList {
   hasMore: boolean;
 }
 
-interface CallReview extends CallRow {
+export interface CallReview extends CallRow {
+  managerId: number | null;
+  dealId: number | null;
   dealUrl: string | null;
   summary: string | null;
-  criteria: Array<{ label: string; score: number; low: boolean }>;
+  criteria: Array<{ key: string; label: string; score: number; low: boolean }>;
   strengths: string[];
   weaknesses: string[];
   advice: string[];
@@ -52,7 +55,7 @@ export function Calls({ onBack, start }: CallsProps) {
   const closeCall = useCallback(() => setOpenId(null), []);
 
   const filter = `period=${period}&sort=${sort}${managerId === null ? "" : `&managerId=${managerId}`}`;
-  const { state, retry } = useApi<CallList>(`/calls?${filter}&limit=${limit}`);
+  const { state, retry, reload } = useApi<CallList>(`/calls?${filter}&limit=${limit}`);
 
   // Asking for more must not hide the calls already on screen.
   const shown = useRef<{ filter: string; list: CallList } | null>(null);
@@ -60,7 +63,7 @@ export function Calls({ onBack, start }: CallsProps) {
   const list = shown.current?.filter === filter ? shown.current.list : null;
   const managers = shown.current?.list.managers ?? [];
 
-  if (openId !== null) return <CallScreen id={openId} onBack={closeCall} />;
+  if (openId !== null) return <CallScreen id={openId} managers={managers} onBack={closeCall} onChanged={reload} />;
 
   const change = <T,>(set: (value: T) => void) => (value: T): void => {
     set(value);
@@ -114,9 +117,37 @@ function Score({ value }: { value: number | null }) {
   return <span className="score"><b>{value ?? "—"}</b><small>ball</small></span>;
 }
 
-function CallScreen({ id, onBack }: { id: number; onBack: () => void }) {
-  const { state, retry } = useApi<CallReview>(`/calls/${id}`);
+interface CallScreenProps {
+  id: number;
+  managers: CallList["managers"];
+  onBack: () => void;
+  /** Refreshes the list behind this screen. */
+  onChanged: () => Promise<void>;
+}
+
+function CallScreen({ id, managers, onBack, onChanged }: CallScreenProps) {
+  const { state, retry, reload } = useApi<CallReview>(`/calls/${id}`);
+  const [editing, setEditing] = useState(false);
+  const stopEditing = useCallback(() => setEditing(false), []);
+  const isOwner = useOwner();
   const call = state.status === "ready" ? state.data : null;
+  if (call && editing) {
+    return (
+      <CallEditor
+        call={call}
+        managers={managers}
+        onBack={stopEditing}
+        onSaved={async () => {
+          await onChanged();
+          await reload();
+        }}
+        onDeleted={async () => {
+          await onChanged();
+          onBack();
+        }}
+      />
+    );
+  }
   return (
     <main className="screen">
       <ScreenHeader
@@ -155,6 +186,7 @@ function CallScreen({ id, onBack }: { id: number; onBack: () => void }) {
           )}
           <TextBlock title="Yaxshi chiqqan" items={call.strengths} />
           <TextBlock title="Yaxshilash kerak" items={call.weaknesses} />
+          {isOwner && <button type="button" className="button button--quiet" onClick={() => setEditing(true)}>Tahrirlash</button>}
         </>
       )}
     </main>

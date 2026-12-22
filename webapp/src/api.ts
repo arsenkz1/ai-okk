@@ -24,6 +24,8 @@ export interface Profile {
   name: string;
   role: Role;
   roles: Role[];
+  /** The chief administrator, who may edit and delete everything. */
+  owner: boolean;
   team: string | null;
   screens: AppScreen[];
   sections: Section[];
@@ -66,6 +68,9 @@ export type ErrorCode =
   | "not_found"
   | "forbidden"
   | "invalid"
+  | "taken"
+  | "in_use"
+  | "no_deal"
   | "amo_unavailable"
   | "ai_unavailable"
   | "busy"

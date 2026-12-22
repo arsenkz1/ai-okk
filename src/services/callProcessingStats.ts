@@ -29,6 +29,7 @@ export const CALL_STATUS_LABELS: Readonly<Record<string, string>> = {
   failed: "ошибка обработки",
   error: "ошибка обработки",
   no_deal: "пропущен: сделка не найдена",
+  deleted: "разбор удалён администратором",
 };
 
 export function describeCallStatus(status: string): string {

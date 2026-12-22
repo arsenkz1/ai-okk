@@ -4,6 +4,7 @@ import { canManageAttendance } from "../bot/handlers/attendance";
 import { visibleActions } from "../bot/actions/registry";
 import type { ActionDefinition, SectionId } from "../bot/actions/types";
 import { mainMenuSections } from "../bot/keyboards/mainMenu";
+import { isSuperadmin } from "../services/administration";
 import { formatManagerDisplayName } from "../services/managerDisplayName";
 import { IN_APP } from "./inApp";
 import { canOpenPeople } from "./people";
@@ -40,6 +41,8 @@ export interface AppProfile {
   name: string;
   role: BotRole;
   roles: BotRole[];
+  /** The chief administrator, who may edit and delete everything. */
+  owner: boolean;
   team: string | null;
   screens: AppScreen[];
   sections: AppSection[];
@@ -88,6 +91,7 @@ export function buildProfile(access: Access, firstName: string): AppProfile {
     name: access.manager ? formatManagerDisplayName(access.manager.name) : firstName || "Administrator",
     role: roles[0],
     roles,
+    owner: isSuperadmin(access.telegramUserId),
     team: access.manager?.team?.name ?? null,
     screens: screensFor(access),
     sections: mainMenuSections(access)

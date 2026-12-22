@@ -68,6 +68,21 @@ export const ERRORS: Record<ErrorCode, { title: string; text: string; remedy: Re
     text: "Kiritilgan qiymatlarni tekshiring.",
     remedy: "retry",
   },
+  taken: {
+    title: "Bu raqam band",
+    text: "amoCRM ID yoki ichki raqam boshqa xodimga yozilgan. Avval o'sha xodimdan olib tashlang.",
+    remedy: "retry",
+  },
+  in_use: {
+    title: "O'chirib bo'lmaydi",
+    text: "Bu xodimning qo'ng'iroqlari, rejalari yoki sotuvlari bor, hisobotlar buziladi. O'chirish o'rniga «Ishlaydi» belgisini oling.",
+    remedy: "retry",
+  },
+  no_deal: {
+    title: "Bitim topilmadi",
+    text: "amoCRM da bunday raqamli bitim yo'q. Raqamni tekshiring.",
+    remedy: "retry",
+  },
   not_found: {
     title: "Bo'lim topilmadi",
     text: "Ilova yangilangan bo'lishi mumkin. Uni yoping va qayta oching.",

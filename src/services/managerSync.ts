@@ -32,20 +32,24 @@ export interface ManagerSyncResult {
 /**
  * Защита от коллизий уникального поля internalNumber после смены мэппинга PBX.
  * Перед установкой internalNumber очищаем старую связь у другого менеджера (если есть),
- * чтобы синхронизация не падала на Prisma P2002.
+ * чтобы синхронизация не падала на Prisma P2002. Номер, выданный вручную
+ * (syncLocked), не отбираем: тогда вернётся null и менеджер из PBX останется без номера.
  */
-async function ensureInternalNumberUnique(internalNumber: string, exceptManagerId?: number): Promise<void> {
-  if (!internalNumber) return;
+async function claimInternalNumber(internalNumber: string, exceptManagerId?: number): Promise<string | null> {
 
   const conflict = await prisma.manager.findFirst({
     where: {
       internalNumber,
       ...(exceptManagerId ? { id: { not: exceptManagerId } } : {}),
     },
-    select: { id: true, amoUserId: true, name: true, isActive: true },
+    select: { id: true, amoUserId: true, name: true, isActive: true, syncLocked: true },
   });
 
-  if (!conflict) return;
+  if (!conflict) return internalNumber;
+  if (conflict.syncLocked) {
+    console.warn(`[ManagerSync] internalNumber ${internalNumber} was given by hand to manager id=${conflict.id}, not reassigned`);
+    return null;
+  }
 
   console.warn(
     `[ManagerSync] internalNumber conflict detected: uid=${internalNumber} already belongs to manager id=${conflict.id} amoUserId=${conflict.amoUserId ?? "—"}, name=${conflict.name}.` +
@@ -58,6 +62,7 @@ async function ensureInternalNumberUnique(internalNumber: string, exceptManagerI
     where: { id: conflict.id },
     data: { internalNumber: null },
   });
+  return internalNumber;
 }
 
 export async function applyPilotDisciplineManagerConfig(): Promise<void> {
@@ -146,6 +151,31 @@ export async function syncManagersFromPbx(): Promise<ManagerSyncResult> {
 
   console.log(`[ManagerSync] Got ${mapping.length} users from PBX, ${dedupedMapping.length} unique amo_id`);
 
+  const counts = await applyPbxMapping(dedupedMapping);
+
+  await applyPilotDisciplineManagerConfig();
+
+  // --- Шаг 3: Обновляем Google Sheet ---
+  let sheetUpdated = false;
+  let sheetError: string | undefined;
+  try {
+    await writeManagersToSheet();
+    sheetUpdated = true;
+    console.log("[ManagerSync] Google Sheet updated");
+  } catch (err: any) {
+    sheetError = err.message;
+    console.error("[ManagerSync] Failed to update Google Sheet:", err.message);
+  }
+
+  const result = { ...counts, total: mapping.length, sheetUpdated, sheetError };
+  console.log("[ManagerSync] Done:", result);
+  return result;
+}
+
+/** Шаги 1 и 2. Людей с syncLocked не трогаем: их ведут вручную в Mini App. */
+export async function applyPbxMapping(
+  dedupedMapping: readonly PbxUserMapping[],
+): Promise<Pick<ManagerSyncResult, "created" | "updated" | "deactivated" | "reactivated">> {
   const pbxAmoIds = new Set(dedupedMapping.map((u) => parseInt(u.amo_id)));
   let created = 0, updated = 0, deactivated = 0, reactivated = 0;
 
@@ -165,15 +195,17 @@ export async function syncManagersFromPbx(): Promise<ManagerSyncResult> {
       },
     });
 
+    if (existing?.syncLocked) continue;
+
     if (existing) {
       const wasInactive = !existing.isActive;
-      await ensureInternalNumberUnique(user.uid, existing.id);
+      const internalNumber = await claimInternalNumber(user.uid, existing.id);
 
       await prisma.manager.update({
         where: { id: existing.id },
         data: {
           name: user.amo_name,
-          internalNumber: user.uid,
+          internalNumber,
           isActive: true,
           deactivatedAt: null,
           isDisciplinePilot: !!pilot,
@@ -212,13 +244,13 @@ export async function syncManagersFromPbx(): Promise<ManagerSyncResult> {
 
       updated++;
     } else {
-      await ensureInternalNumberUnique(user.uid);
+      const internalNumber = await claimInternalNumber(user.uid);
       // Новый менеджер
       const newManager = await prisma.manager.create({
         data: {
           name: user.amo_name,
           amoUserId,
-          internalNumber: user.uid,
+          internalNumber,
           isActive: true,
           isDisciplinePilot: !!pilot,
           amoRoleId: pilot?.amoRoleId ?? null,
@@ -240,7 +272,7 @@ export async function syncManagersFromPbx(): Promise<ManagerSyncResult> {
 
   // --- Шаг 2: Деактивируем тех кого нет в PBX ---
   const activeManagers = await prisma.manager.findMany({
-    where: { isActive: true, amoUserId: { not: null } },
+    where: { isActive: true, syncLocked: false, amoUserId: { not: null } },
   });
 
   for (const manager of activeManagers) {
@@ -263,23 +295,7 @@ export async function syncManagersFromPbx(): Promise<ManagerSyncResult> {
     }
   }
 
-  await applyPilotDisciplineManagerConfig();
-
-  // --- Шаг 3: Обновляем Google Sheet ---
-  let sheetUpdated = false;
-  let sheetError: string | undefined;
-  try {
-    await writeManagersToSheet();
-    sheetUpdated = true;
-    console.log("[ManagerSync] Google Sheet updated");
-  } catch (err: any) {
-    sheetError = err.message;
-    console.error("[ManagerSync] Failed to update Google Sheet:", err.message);
-  }
-
-  const result = { created, updated, deactivated, reactivated, total: mapping.length, sheetUpdated, sheetError };
-  console.log("[ManagerSync] Done:", result);
-  return result;
+  return { created, updated, deactivated, reactivated };
 }
 
 // ---------------------------------------------------------------------------
@@ -287,9 +303,9 @@ export async function syncManagersFromPbx(): Promise<ManagerSyncResult> {
 // ---------------------------------------------------------------------------
 
 export async function resetManagerCode(
-  amoUserId: number
+  who: { amoUserId: number } | { id: number }
 ): Promise<{ code: string; managerName: string } | null> {
-  const manager = await prisma.manager.findUnique({ where: { amoUserId } });
+  const manager = await prisma.manager.findUnique({ where: who });
   if (!manager) return null;
 
   // Помечаем все старые ссылки как expired
