@@ -263,6 +263,23 @@ const demoLog = {
   })),
 };
 
+const demoStaff = {
+  configured: true, attendance: true, syncedAt: new Date(Date.now() - 4_000_000).toISOString(),
+  staff: [
+    { id: "28", name: "Ibrohimova Iroda", role: "Menejer", team: "Otabek ROP", hasPhone: true, managerId: null, guessId: null },
+    { id: "31", name: "Tosheva Kamola Baxtiyor qizi", role: "Menejer", team: "Nilufar ROP", hasPhone: true, managerId: null, guessId: 5 },
+    ...people.filter(({ id }) => id < 5).map(({ id, name }) => ({ id: String(id), name, role: id === 2 ? "ROP" : "Menejer", team: id % 2 ? "Otabek ROP" : "Nilufar ROP", hasPhone: id !== 3, managerId: id, guessId: null })),
+  ],
+  teams: [{ name: "Nilufar ROP", leadId: 2, teamId: 2 }, { name: "Otabek ROP", leadId: null, teamId: null }],
+  deliveries: {
+    sent: 18,
+    waiting: [
+      { managerId: 7, arrivedAt: `${todayDate()}T04:12:00Z`, reason: "NOT_LINKED" }, { managerId: 1, arrivedAt: `${todayDate()}T04:31:00Z`, reason: "NOT_FOUND" },
+      { managerId: 4, arrivedAt: `${todayDate()}T04:44:00Z`, reason: null },
+    ],
+  },
+};
+
 function demoPhoenix(path: string, state: string): unknown {
   if (path === "/phoenix/switch") {
     demoOn = !demoOn;
@@ -327,6 +344,10 @@ export function demoRequest(state: string, path: string, body?: unknown): Promis
   if (path === "/plans") return Promise.resolve({ ok: true });
   if (path.startsWith("/plans")) return Promise.resolve(demoPlans());
   if (path.startsWith("/coach")) return demoCoach(path, isAdmin, body);
+  if (path === "/staff") return Promise.resolve(state === "new_office" ? { ...demoStaff, configured: false, syncedAt: null, staff: [], teams: [], deliveries: { sent: 0, waiting: [] } } : demoStaff);
+  if (path === "/staff/refresh") return Promise.reject(new ApiError("sheet_unavailable"));
+  if (path === "/staff/teams") return Promise.resolve({ teams: 2, moved: 3 });
+  if (path.startsWith("/staff/")) return Promise.resolve({ ok: true });
   if (path === "/people/create") return Promise.resolve({ id: 5 });
   if (path === "/people/remove") return Promise.reject(new ApiError("in_use"));
   if (path === "/people/code") return Promise.resolve({ code: "483920" });

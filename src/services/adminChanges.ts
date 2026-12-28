@@ -36,7 +36,8 @@ export type ChangeAction =
   | "office_changed"
   | "office_removed"
   | "schedule"
-  | "attendance_rules";
+  | "attendance_rules"
+  | "sheet_link";
 
 export interface Actor {
   telegramUserId: string;

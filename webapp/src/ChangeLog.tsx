@@ -58,6 +58,7 @@ const TEXTS: Record<string, (change: Change) => string> = {
   office_removed: () => "Ofis o'chirildi",
   schedule: (change) => `Ish jadvali o'zgartirildi, ${change.after} dan boshlab`,
   attendance_rules: (change) => `Kutish vaqti: ${step(change, rules, "")}`,
+  sheet_link: (change) => `Davomat jadvalidagi xodim: ${step(change, same, "bog'lanmagan")}`,
   phoenix: (change) => `Ko'chirish: ${step(change, onOff, "")}`,
   phoenix_limit: (change) => `Kunlik limit: ${step(change, capName, "")}`,
   phoenix_sweep: (change) => `Birdaniga ko'chirildi: ${change.after} ta bitim`,

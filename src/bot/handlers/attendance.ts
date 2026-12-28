@@ -12,6 +12,7 @@ import {
   type AttendancePerson,
   type CheckInResult,
 } from "../../services/attendanceStore";
+import { deliverArrivalsSoon } from "../../services/staffArrivals";
 import { summarizeError } from "../../services/errorSummary";
 import { bold, escapeHtml } from "../../services/performanceReport";
 import { hasRole, resolveAccess as resolveAccessFromDb, type Access } from "../access";
@@ -115,6 +116,7 @@ async function handleLocation(bot: TelegramBot, msg: TelegramBot.Message, edited
   const result = await deps.checkIn({ managerId: access.manager!.id, point: { latitude, longitude }, source: live ? "live" : "point", at });
   const done = result.kind === "accepted" || result.kind === "already";
   if (done) settled.set(userId, localDate(at));
+  if (result.kind === "accepted") deliverArrivalsSoon();
   // While the person is on the way every move is an edit; only the arrival is news.
   if (edited && result.kind !== "accepted") return;
   await reply(checkInText(result, live), done);

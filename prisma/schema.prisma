@@ -64,6 +64,7 @@ model Manager {
   attendanceCheckIns  AttendanceCheckIn[]
   attendanceDaysOff   AttendanceDayOff[]
   attendanceReminders AttendanceReminder[]
+  staffMember         StaffMember?
 
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
@@ -633,6 +634,12 @@ model AttendanceCheckIn {
   distanceMeters      Int?
   /// Who marked it by hand; null when the manager sent a location.
   setByTelegramUserId String?
+  /// Delivery to the attendance spreadsheet: pending|sent|failed. Null: not to be sent.
+  sheetStatus         String?
+  /// Code of the last refusal.
+  sheetError          String?
+  sheetAttempts       Int               @default(0)
+  sheetTriedAt        DateTime?         @db.Timestamptz(3)
   createdAt           DateTime          @default(now()) @db.Timestamptz(3)
 
   @@unique([managerId, date])
@@ -664,4 +671,22 @@ model AttendanceSetting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// A person of the attendance spreadsheet (its `xodimlar` list) and who they
+/// are among our managers. Arrivals are sent there by this phone.
+model StaffMember {
+  /// The spreadsheet's own id.
+  id           String   @id
+  name         String
+  phone        String?
+  role         String?
+  team         String?
+  /// False once the list no longer has them.
+  active       Boolean  @default(true)
+  manager      Manager? @relation(fields: [managerId], references: [id], onDelete: SetNull)
+  managerId    Int?     @unique
+  /// Chosen by the owner, "nobody" included: matching by name leaves it alone.
+  linkedByHand Boolean  @default(false)
+  syncedAt     DateTime @db.Timestamptz(3)
 }

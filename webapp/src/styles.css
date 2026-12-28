@@ -1140,6 +1140,11 @@ input[type="checkbox"] {
   user-select: all;
 }
 
+/* Without a row button above it. */
+.editor--open {
+  padding-top: 16px;
+}
+
 .editor__line {
   display: grid;
   grid-template-columns: 1fr 1fr;

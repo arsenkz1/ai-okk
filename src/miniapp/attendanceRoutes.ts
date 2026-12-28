@@ -5,6 +5,7 @@ import { canManageAttendance } from "../bot/handlers/attendance";
 import { recordChange, type Change } from "../services/adminChanges";
 import { attendanceEnabled, isLocalDate, localDate, monthDates } from "../services/attendance";
 import * as attendanceStore from "../services/attendanceStore";
+import { deliverArrivalsSoon } from "../services/staffArrivals";
 import { fail } from "./errors";
 
 /**
@@ -89,6 +90,7 @@ export function createAttendanceRoutes(
     const parsed = checkInBody.safeParse(req.body);
     if (!parsed.success) return fail(res, 400, "invalid");
     const result = await store.checkIn({ managerId, point: parsed.data, source: "app", at: now() });
+    if (result.kind === "accepted") deliverArrivalsSoon();
     // The office's coordinates are nobody's business here.
     res.json(result.kind === "too_far"
       ? { kind: result.kind, office: result.office.name, distance: result.distance }

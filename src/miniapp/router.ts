@@ -14,6 +14,7 @@ import { formatPlanMonth, MAX_PLAN_AMOUNT, parsePlanMonth } from "../services/sa
 import { webAppEnabled, webAppEnabledFor } from "./config";
 import { verifyInitData } from "./initData";
 import { createAttendanceRoutes, type AttendanceStore } from "./attendanceRoutes";
+import { createStaffRoutes, type StaffStore } from "./staffRoutes";
 import { loadCallReview, loadCalls, parseCallQuery } from "./calls";
 import { createCallRoutes, type CallStore } from "./callRoutes";
 import { createCoachRoutes, type CoachStore } from "./coachRoutes";
@@ -59,6 +60,7 @@ export interface MiniAppDependencies {
   coachStore?: CoachStore;
   peopleStore?: PeopleStore;
   phoenixStore?: PhoenixStore;
+  staffStore?: StaffStore;
   env: NodeJS.ProcessEnv;
   now: () => Date;
   staticDir: string;
@@ -236,6 +238,7 @@ export function createMiniAppRouter(bot: TelegramBot, overrides: Partial<MiniApp
   api.use("/attendance", createAttendanceRoutes({ env: deps.env, now: deps.now, store: deps.attendanceStore, record: deps.recordChange }));
   api.use("/coach", createCoachRoutes({ now: deps.now, store: deps.coachStore }));
   api.use("/people", createPeopleRoutes(bot, deps.peopleStore));
+  api.use("/staff", createStaffRoutes(bot, { env: deps.env, now: deps.now, store: deps.staffStore }));
   api.use("/phoenix", createPhoenixRoutes({ env: deps.env, store: deps.phoenixStore }));
 
   api.post("/actions", express.json({ limit: "1kb" }), (req, res) => {

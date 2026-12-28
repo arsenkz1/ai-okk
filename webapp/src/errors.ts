@@ -53,6 +53,11 @@ export const ERRORS: Record<ErrorCode, { title: string; text: string; remedy: Re
     text: "Birozdan keyin qayta yuboring.",
     remedy: "retry",
   },
+  sheet_unavailable: {
+    title: "Davomat jadvali javob bermadi",
+    text: "Birozdan keyin qayta urinib ko'ring. Takrorlansa, API kaliti va manzilini tekshiring.",
+    remedy: "retry",
+  },
   busy: {
     title: "Oldingi savolga javob yozilmoqda",
     text: "Bir daqiqadan keyin qayta yuboring.",

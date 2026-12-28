@@ -15,6 +15,7 @@ export type AppErrorCode =
   | "no_deal"
   | "amo_unavailable"
   | "ai_unavailable"
+  | "sheet_unavailable"
   | "busy"
   | "internal";
 

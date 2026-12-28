@@ -123,7 +123,7 @@ export async function checkIn(
     if (!place.inside) return { kind: "too_far", office: place.office, distance: place.distance };
     // Two messages at once: the unique day decides, the loser reads the winner.
     const { count } = await database.attendanceCheckIn.createMany({
-      data: [{ managerId, date, arrivedAt: at, source, officeId: place.office.id, distanceMeters: place.distance }],
+      data: [{ managerId, date, arrivedAt: at, source, officeId: place.office.id, distanceMeters: place.distance, sheetStatus: "pending" }],
       skipDuplicates: true,
     });
     if (count > 0) kind = "accepted";

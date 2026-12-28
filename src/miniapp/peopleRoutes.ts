@@ -45,7 +45,17 @@ const adminBody = z.object({ telegramUserId: z.string().regex(/^\d{1,16}$/) });
 const accessOf = (res: Response): Access => res.locals.miniApp.access as Access;
 const actorOf = (res: Response): Actor => ({ telegramUserId: accessOf(res).telegramUserId, source: "app" });
 
+/** Their buttons in the bot follow the new rights; nobody waits for Telegram. */
+export function refreshBotMenus(bot: TelegramBot, telegramUserId: string | null): void {
+  if (!telegramUserId) return;
+  void (async () => {
+    await syncCommandMenuForTelegramUser(bot, telegramUserId);
+    await refreshMainMenuForTelegramUser(bot, telegramUserId);
+  })().catch((error) => console.warn("[MiniApp] bot menu was not refreshed:", summarizeError(error)));
+}
+
 export function createPeopleRoutes(bot: TelegramBot, store: PeopleStore = services): Router {
+  const refreshMenus = (telegramUserId: string | null): void => refreshBotMenus(bot, telegramUserId);
   const router = Router();
   router.use(express.json({ limit: "2kb" }));
   router.use((_req, res, next) => (canOpenPeople(accessOf(res)) ? next() : fail(res, 403, "forbidden")));
@@ -164,15 +174,6 @@ export function createPeopleRoutes(bot: TelegramBot, store: PeopleStore = servic
     forgetFigures();
     res.json({ ok: true });
   });
-
-  /** Their buttons in the bot follow the new rights; nobody waits for Telegram. */
-  function refreshMenus(telegramUserId: string | null): void {
-    if (!telegramUserId) return;
-    void (async () => {
-      await syncCommandMenuForTelegramUser(bot, telegramUserId);
-      await refreshMainMenuForTelegramUser(bot, telegramUserId);
-    })().catch((error) => console.warn("[MiniApp] bot menu was not refreshed:", summarizeError(error)));
-  }
 
   return router;
 }

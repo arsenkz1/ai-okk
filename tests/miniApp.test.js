@@ -757,6 +757,38 @@ test("the owner edits and deletes people, teams and calls", async (t) => {
   });
 });
 
+test("the attendance spreadsheet is the owner's: read, linked, moved into teams", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const env = { DAVOMAT_API_URL: "https://sheet.example/exec", DAVOMAT_API_KEY: "secret" };
+  const done = [];
+  const staffStore = {
+    loadStaff: async () => ({ syncedAt: null, staff: [], teams: [] }), loadDeliveries: async () => ({ sent: 0, waiting: [] }),
+    syncStaff: async () => { if (done.includes("sync")) throw new Error("down"); done.push("sync"); }, deliverArrivalsSoon: (now) => done.push(["deliver", now]),
+    linkStaff: async (links) => { done.push(links); return links[0].staffId !== "404"; },
+    applyTeams: async (teams) => { done.push(teams); return { teams: 1, moved: 2, changedRoles: [] }; }, telegramIdOf: async () => null,
+  };
+  const status = async (base, path, body) => (await post(base, `/api/app/staff${path}`, body)).status;
+  await withServer(miniApp(access(true, null), env, { staffStore }), async (base) => {
+    assert.equal((await get(base, "/api/app/staff", signedIn())).status, 403, "an ordinary administrator");
+    assert.equal(await status(base, "/teams", { teams: [{ name: "A", leadId: null }] }), 403);
+  });
+  asOwner(t);
+  await withServer(miniApp(access(true, null), env, { staffStore }), async (base) => {
+    const { body } = await get(base, "/api/app/staff", signedIn());
+    assert.equal(body.configured, true);
+    assert.ok(!JSON.stringify(body).includes("secret"));
+    assert.equal(await status(base, "/refresh", {}), 200);
+    assert.equal(await status(base, "/refresh", {}), 503);
+    assert.equal(await status(base, "/link", { links: [{ staffId: "1", managerId: 5 }] }), 200);
+    assert.equal(await status(base, "/link", { links: [{ staffId: "404", managerId: null }] }), 404);
+    assert.equal(await status(base, "/link", { links: [{ staffId: "1", managerId: 5 }, { staffId: "2", managerId: 5 }] }), 400);
+    assert.equal(await status(base, "/teams", { teams: [{ name: "A", leadId: 5 }, { name: "B", leadId: 5 }] }), 400, "nobody leads two teams");
+    assert.equal(await status(base, "/teams", { teams: [{ name: "A", leadId: 5 }] }), 200);
+  });
+  assert.deepEqual(done.filter((item) => item[0] === "deliver"), [["deliver", true], ["deliver", true]]);
+  await withServer(miniApp(access(true, null), {}, { staffStore }), async (base) => assert.equal(await status(base, "/refresh", {}), 404, "not configured"));
+});
+
 test("Phoenix is run by administrators and ROPs; the limit stays within the slot table", async () => {
   const calls = [];
   const record = (name) => async (value) => { calls.push([name, value]); };

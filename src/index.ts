@@ -12,6 +12,9 @@ import "./workers/callProcessor";
 import { bot } from "./bot/index"; // запускает бот в режиме polling
 import { runDisciplineCheck } from "./services/disciplineCheck";
 import { sendAttendanceReminders } from "./bot/handlers/attendance";
+import { deliverArrivals } from "./services/staffArrivals";
+import { staffSheetConfig } from "./services/staffSheet";
+import { syncStaff } from "./services/staffDirectory";
 import { notifyAdmins, notifyAdminsWithDocument, notifyAdminsWithFile } from "./bot/notify";
 import { sendFieldOptionBackup } from "./services/fieldOptionBackup";
 import { sendAdminDailyReport } from "./workers/adminDailyReport";
@@ -223,6 +226,28 @@ cron.schedule("*/5 * * * *", async () => {
   }
 });
 
+// Таблица посещаемости: повтор недоставленных приходов каждые 5 минут, список
+// сотрудников (телефоны, команды) при запуске и каждые 3 часа.
+cron.schedule("*/5 * * * *", async () => {
+  try {
+    await deliverArrivals();
+  } catch (error) {
+    console.error("[Cron] Arrivals were not sent to the spreadsheet:", summarizeError(error));
+  }
+});
+
+async function refreshStaff(): Promise<void> {
+  const config = staffSheetConfig();
+  if (!config) return;
+  try {
+    console.log("[StaffSheet] list refreshed:", await syncStaff(config));
+  } catch (error) {
+    console.error("[StaffSheet] list was not refreshed:", summarizeError(error));
+  }
+}
+
+cron.schedule("20 */3 * * *", refreshStaff);
+
 // Бэкап списков вариантов полей amoCRM — утром и вечером.
 // Отправляется файлом, чтобы длинный список не обрезался лимитом Telegram.
 for (const backupHour of [9, 21]) {
@@ -279,6 +304,8 @@ async function startServer(): Promise<void> {
   if (await subscribeConfiguredLeadInactivityEvents()) {
     console.log("[LeadInactivitySubscription] dedicated amoCRM event subscription created");
   }
+
+  void refreshStaff();
 
   void runStartupChecks({
     applyPilotDisciplineManagerConfig,

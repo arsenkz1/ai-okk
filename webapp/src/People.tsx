@@ -6,6 +6,7 @@ import { NewPerson } from "./NewPerson";
 import { Chips, Confirm, ErrorCard, LoadingCard, Select, useOwner } from "./parts";
 import { PersonScreen } from "./PersonScreen";
 import { ScreenHeader } from "./ScreenHeader";
+import { StaffSheet } from "./StaffSheet";
 import { TeamForm } from "./TeamForm";
 import { useApi } from "./useApi";
 import { useSave } from "./useSave";
@@ -54,6 +55,7 @@ const TABS = [
   { id: "teams", label: "Jamoalar" },
   { id: "admins", label: "Adminlar" },
   { id: "log", label: "Jurnal" },
+  { id: "sheet", label: "Davomat jadvali" },
 ] as const;
 
 export function People({ onBack }: { onBack: () => void }) {
@@ -95,7 +97,7 @@ export function People({ onBack }: { onBack: () => void }) {
   return (
     <main className="screen">
       <ScreenHeader title="Xodimlar" note={data?.can.manage === false ? "O'zgartirish uchun odamni bosing" : undefined} icon="users" onBack={onBack} scrollTo={leftAt.current} />
-      {data?.can.manage && <Chips label="Bo'lim" options={TABS} value={tab} onChange={setTab} />}
+      {data?.can.manage && <Chips label="Bo'lim" options={isOwner ? TABS : TABS.filter((item) => item.id !== "sheet")} value={tab} onChange={setTab} />}
       {state.status === "loading" && <LoadingCard />}
       {state.status === "error" && <ErrorCard code={state.code} onRetry={retry} />}
       {data && isOwner && tab === "people" && <button type="button" className="button button--quiet" onClick={() => setAdding(true)}>Xodim qo'shish</button>}
@@ -103,6 +105,7 @@ export function People({ onBack }: { onBack: () => void }) {
       {data && tab === "teams" && <Teams data={data} onChanged={reload} />}
       {data && tab === "admins" && <Admins data={data} onChanged={reload} />}
       {data && tab === "log" && <ChangeLog />}
+      {data && isOwner && tab === "sheet" && <StaffSheet people={data} onPeopleChanged={reload} />}
     </main>
   );
 }
