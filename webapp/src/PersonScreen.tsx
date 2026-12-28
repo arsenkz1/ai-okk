@@ -193,7 +193,7 @@ function AccessCode({ person, onChanged }: { person: PersonRow; onChanged: () =>
         <Confirm
           label="Yangi kod berish"
           question={person.telegram === "linked"
-            ? "Xodim botdan chiqariladi va yangi kodni kiritmaguncha undan foydalana olmaydi."
+            ? "Xodim botdan chiqariladi. Qayta kirish uchun yangi kodni yoki o'z telefon raqamini yuboradi."
             : "Oldin berilgan kod ishlamay qoladi."}
           yes="Ha, yangi kod"
           busy={busy}

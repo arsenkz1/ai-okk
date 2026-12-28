@@ -24,7 +24,7 @@ export function configureDispatch(overrides: Partial<typeof dispatchDeps>): void
   Object.assign(dispatchDeps, overrides);
 }
 
-export const NOT_LINKED_TEXT = "❌ Siz avtorizatsiya qilinmagansiz.\n/start kiriting va 6 xonali kodingizni yuboring.";
+export const NOT_LINKED_TEXT = "Siz hali botga kirmagansiz. /start kiriting va ko'rsatmalarni bajaring.";
 export const DEACTIVATED_TEXT = "❌ Hisobingiz deaktivlashtirilgan. Administratorga murojaat qiling.";
 export const NO_RIGHTS_TEXT = "❌ Sizda bu buyruq uchun huquq yo'q.";
 

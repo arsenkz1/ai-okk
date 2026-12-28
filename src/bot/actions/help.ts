@@ -3,8 +3,10 @@ import { awaitingCode } from "../state";
 import { syncCommandMenu } from "../commandMenu";
 import { commandsMovedToApp, menuMovedToApp } from "../../miniapp/config";
 import { APP_BUTTON_TEXT } from "../../miniapp/menuButton";
+import { phoneLoginEnabled } from "../../services/phoneLogin";
 import { keyboardsEnabledFor, mainMenuMarkup, mainMenuSections } from "../keyboards/mainMenu";
 import { commandHasMoved, hasMovedToApp } from "../keyboards/menuActions";
+import { phoneRequestMarkup, SEND_PHONE_LABEL } from "../keyboards/phoneRequest";
 import { allActions, defineAction, isAllowed, visibleActions } from "./registry";
 import type { ActionDefinition } from "./types";
 
@@ -13,7 +15,7 @@ import type { ActionDefinition } from "./types";
  * greeting adapts to whether the keyboard is on.
  */
 
-export const UNLINKED_HELP_TEXT = `ℹ️ Botga kirish uchun /start kiriting va ko'rsatmalarni bajaring.`;
+export const UNLINKED_HELP_TEXT = "Botga kirish uchun /start kiriting va ko'rsatmalarni bajaring.";
 export const COMMAND_ONLY_HEADER = "Faqat buyruq bilan:";
 export const KEYBOARD_HINT = "Pastdagi menyu tugmalari shu buyruqlarni ochadi.";
 export const APP_MARK = " (ilovada)";
@@ -84,7 +86,9 @@ export function helpTextFor(access: Access, keyboards: boolean = keyboardsEnable
 
 export const START_ADMIN_TEXT = `👋 Salom, Admin!\n\nBarcha buyruqlarni ko'rish uchun /help kiriting.`;
 export const START_CODE_PROMPT_TEXT =
-  `👋 Salom!\n\nBoshlash uchun 6 xonali kodni kiriting.\nUni menejerlar jadvalidan topishingiz mumkin (rahbaringizdan so'rang).`;
+  "Salom!\n\nBoshlash uchun 6 xonali kodni kiriting.\nUni menejerlar jadvalidan topishingiz mumkin (rahbaringizdan so'rang).";
+export const START_PHONE_PROMPT_TEXT =
+  `Salom!\n\nKirish uchun pastdagi «${SEND_PHONE_LABEL}» tugmasini bosing.\n\n6 xonali kodingiz bo'lsa, uni shu yerga yozsangiz ham bo'ladi.`;
 
 export function startManagerText(name: string, keyboards: boolean, menuInApp = false): string {
   // With the keyboard on screen the greeting points at it; without it the
@@ -109,22 +113,29 @@ export function startManagerText(name: string, keyboards: boolean, menuInApp = f
 
 /**
  * A linked manager (active or not) is greeted by name; an administrator
- * without a link gets the admin greeting; anyone else is asked for a code.
+ * without a link gets the admin greeting; anyone else is asked for their
+ * phone number or a code.
  */
-export function startReply(access: Access, keyboards: boolean = keyboardsEnabledFor(access)): { text: string; awaitCode: boolean } {
+export function startReply(
+  access: Access,
+  keyboards: boolean = keyboardsEnabledFor(access),
+  byPhone: boolean = phoneLoginEnabled(),
+): { text: string; awaitCode: boolean } {
   const menuInApp = keyboards && menuMovedToApp(access);
   if (access.manager) return { text: startManagerText(access.manager.name, keyboards, menuInApp), awaitCode: false };
   if (access.isAdmin) return { text: menuInApp ? `${START_ADMIN_TEXT}\n${START_APP_HINT}` : START_ADMIN_TEXT, awaitCode: false };
-  return { text: START_CODE_PROMPT_TEXT, awaitCode: true };
+  return { text: byPhone ? START_PHONE_PROMPT_TEXT : START_CODE_PROMPT_TEXT, awaitCode: true };
 }
 
 defineAction({
   id: "start", section: "help", roles: [], label: "Start", commandOnly: true, helpHidden: true,
   command: { pattern: /\/start$/, usage: "/start", description: "boshlash va kirish" },
   async run(ctx) {
-    const reply = startReply(ctx.access);
+    // Telegram shares a number only in a private chat; its id is the user's.
+    const byPhone = phoneLoginEnabled() && ctx.chatId === ctx.userId;
+    const reply = startReply(ctx.access, undefined, byPhone);
     if (reply.awaitCode) awaitingCode.add(ctx.userId);
-    await ctx.bot.sendMessage(ctx.chatId, reply.text, { reply_markup: mainMenuMarkup(ctx.access) });
+    await ctx.bot.sendMessage(ctx.chatId, reply.text, { reply_markup: reply.awaitCode && byPhone ? phoneRequestMarkup() : mainMenuMarkup(ctx.access) });
     await syncCommandMenu(ctx.bot, ctx.chatId, ctx.access);
   },
 });

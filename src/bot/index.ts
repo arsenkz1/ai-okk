@@ -14,6 +14,7 @@ import { registerTeamLeadHandlers } from "./handlers/teamlead";
 import { registerRopHandlers } from "./handlers/rop";
 import { registerCallTaskReviewHandlers } from "./handlers/callTaskReview";
 import { registerAttendanceHandlers } from "./handlers/attendance";
+import { registerPhoneLoginHandlers } from "./handlers/phoneLogin";
 import { registerPerformanceHandlers } from "./handlers/performance";
 import { installSafeTelegramSender } from "./safeTelegram";
 import { resolveAccess } from "./access";
@@ -254,6 +255,7 @@ registerRopHandlers(bot);
 registerCallTaskReviewHandlers(bot);
 registerPerformanceHandlers(bot);
 registerAttendanceHandlers(bot);
+registerPhoneLoginHandlers(bot);
 registerMenuCallbackHandler(bot);
 
 // ---------------------------------------------------------------------------

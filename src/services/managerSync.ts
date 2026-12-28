@@ -123,7 +123,7 @@ async function fetchPbxUsersMapping(): Promise<PbxUserMapping[]> {
 // Генерация уникального 6-значного кода
 // ---------------------------------------------------------------------------
 
-async function generateUniqueCode(): Promise<string> {
+export async function generateUniqueCode(): Promise<string> {
   while (true) {
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     const exists = await prisma.telegramLink.findUnique({

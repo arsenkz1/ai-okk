@@ -10,7 +10,7 @@ export const ERRORS: Record<ErrorCode, { title: string; text: string; remedy: Re
   },
   not_linked: {
     title: "Hisobingiz hali ulanmagan",
-    text: "Administratordan bir martalik kod oling va uni botga yuboring. Keyin ilovani qayta oching.",
+    text: "Botda /start ni bosing va telefon raqamingizni yoki administrator bergan kodni yuboring. Keyin ilovani qayta oching.",
     remedy: "close",
   },
   deactivated: {
