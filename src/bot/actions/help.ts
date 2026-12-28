@@ -4,6 +4,7 @@ import { syncCommandMenu } from "../commandMenu";
 import { commandsMovedToApp, menuMovedToApp } from "../../miniapp/config";
 import { APP_BUTTON_TEXT } from "../../miniapp/menuButton";
 import { phoneLoginEnabled } from "../../services/phoneLogin";
+import { sendAppMenu } from "../keyboards/appMenu";
 import { keyboardsEnabledFor, mainMenuMarkup, mainMenuSections } from "../keyboards/mainMenu";
 import { commandHasMoved, hasMovedToApp } from "../keyboards/menuActions";
 import { phoneRequestMarkup, SEND_PHONE_LABEL } from "../keyboards/phoneRequest";
@@ -135,6 +136,7 @@ defineAction({
     const byPhone = phoneLoginEnabled() && ctx.chatId === ctx.userId;
     const reply = startReply(ctx.access, undefined, byPhone);
     if (reply.awaitCode) awaitingCode.add(ctx.userId);
+    await sendAppMenu(ctx.bot, ctx.chatId, ctx.access);
     await ctx.bot.sendMessage(ctx.chatId, reply.text, { reply_markup: reply.awaitCode && byPhone ? phoneRequestMarkup() : mainMenuMarkup(ctx.access) });
     await syncCommandMenu(ctx.bot, ctx.chatId, ctx.access);
   },

@@ -37,8 +37,11 @@ const SCREENS: Record<AppScreen, ComponentType<{ onBack: () => void }>> = {
   phoenix: Phoenix,
 };
 
+/** The bot's menu opens the app on a screen (src/bot/keyboards/appMenu.ts). */
+const WANTED_SCREEN = new URLSearchParams(window.location.search).get("screen");
+
 function Screens({ profile }: { profile: Profile }) {
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(() => profile.screens.find((item) => item === WANTED_SCREEN) ?? null);
   // A tap on a tab always lands on its first page, also from deep inside it.
   const [visit, setVisit] = useState(0);
   const typing = useKeyboardOpen();

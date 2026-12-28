@@ -67,6 +67,32 @@ test("each role keeps the sections the app does not cover", () => withEnv(ON, ()
   assert.deepEqual(rows(people.admin), [["Hisobotlar", "Kompaniya"], ["Sinxronizatsiya"], ["Yordam"]]);
 }));
 
+test("/start opens with a menu of the person's own screens, then greets with the keyboard", () => withEnv(ON, async () => {
+  const { APP_MENU_TEXT } = require("../dist/bot/keyboards/appMenu");
+  const start = async (who, chatId = 7, fails = false) => {
+    const sent = [];
+    const bot = { setMyCommands: async () => true, sendMessage: async (_chat, text, options) => { if (fails && text === APP_MENU_TEXT) throw new Error("400"); sent.push([text, options.reply_markup]); } };
+    await registry.getAction("start").run({ bot, chatId, userId: 7, access: who });
+    return sent;
+  };
+  const [[text, markup], [, keyboard]] = await start(people.manager);
+  assert.equal(text, APP_MENU_TEXT);
+  assert.deepEqual(markup.inline_keyboard.map((row) => row.map((button) => button.text)), [[OPEN_APP_LABEL], ["Mening davomatim", "Maosh"], ["Qo'ng'iroqlar", "AI-murabbiy"]]);
+  assert.deepEqual([markup.inline_keyboard[0][0].web_app.url, markup.inline_keyboard[1][1].web_app.url], [APP, `${APP}?screen=salary`]);
+  assert.ok(keyboard.keyboard);
+  for (const who of Object.values(people)) {
+    const shown = (await start(who))[0][1].inline_keyboard.flat().slice(1).map((button) => new URL(button.web_app.url).searchParams.get("screen"));
+    assert.deepEqual(shown.sort(), [...buildProfile(who, "").screens].sort(), "every screen has a button and no other");
+  }
+  const greetingOnly = async (...args) => assert.deepEqual((await start(...args)).map(([line]) => line === APP_MENU_TEXT), [false]);
+  await greetingOnly(people.manager, -100);
+  await greetingOnly(access(false, null));
+  const warn = console.warn;
+  console.warn = () => undefined;
+  try { await greetingOnly(people.manager, 7, true); } finally { console.warn = warn; }
+  await withEnv({ ...ON, WEBAPP_ROLES: "admin" }, () => greetingOnly(people.manager));
+}));
+
 test("someone without the app keeps the whole menu", () => withEnv({ ...ON, WEBAPP_ROLES: "admin" }, async () => {
   assert.deepEqual(rows(people.rop), [["Keldim"], ["Hisobotlar", "AI-murabbiy"], ["Kompaniya", "Feniks"], ["Davomat"], ["Yordam"]]);
   assert.ok((await buttons(people.rop, "phoenix")).includes("m:inactivity_status"));

@@ -20,6 +20,7 @@ import { installSafeTelegramSender } from "./safeTelegram";
 import { resolveAccess } from "./access";
 import { claimUpdate } from "./dedupe";
 import { installDefaultCommandMenu, syncCommandMenu } from "./commandMenu";
+import { sendAppMenu } from "./keyboards/appMenu";
 import { mainMenuMarkup } from "./keyboards/mainMenu";
 import { handleLabelHit, resolveLabel } from "./keyboards/labelRouter";
 import { registerMenuCallbackHandler } from "./keyboards/menuCallbacks";
@@ -133,6 +134,7 @@ bot.on("message", async (msg) => {
       `✅ Tayyor! Siz *${link.manager.name}* sifatida kirdingiz.\n\nMavjud buyruqlarni ko'rish uchun /start kiriting.`,
       { parse_mode: "Markdown", reply_markup: mainMenuMarkup(access) }
     );
+    await sendAppMenu(bot, msg.chat.id, access);
     await syncCommandMenu(bot, msg.chat.id, access);
     return;
   }

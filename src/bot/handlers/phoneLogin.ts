@@ -4,6 +4,7 @@ import { loginByPhone as loginByPhoneInDb, phoneLoginEnabled, type PhoneLogin } 
 import { resolveAccess as resolveAccessFromDb } from "../access";
 import { syncCommandMenu } from "../commandMenu";
 import { claimUpdate as claimUpdateInRedis } from "../dedupe";
+import { sendAppMenu } from "../keyboards/appMenu";
 import { mainMenuMarkup } from "../keyboards/mainMenu";
 import { phoneRequestMarkup, SEND_PHONE_LABEL } from "../keyboards/phoneRequest";
 import { awaitingCode } from "../state";
@@ -60,6 +61,7 @@ export async function handleContact(bot: TelegramBot, msg: TelegramBot.Message):
   awaitingCode.delete(msg.from.id);
   void deps.onLinked().catch((error) => console.error("[PhoneLogin] managers' sheet was not updated:", summarizeError(error)));
   await bot.sendMessage(msg.chat.id, `Tayyor! Siz ${result.name} sifatida kirdingiz.\n\nBarcha buyruqlar: /help`, { reply_markup: mainMenuMarkup(access) });
+  await sendAppMenu(bot, msg.chat.id, access);
   await syncCommandMenu(bot, msg.chat.id, access);
 }
 
