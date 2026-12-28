@@ -1,3 +1,4 @@
+import { ownerIds } from "../../config/owners";
 import { prisma } from "../../config/database";
 import { Prisma } from "../../generated/prisma/client";
 import type { AmoRoleRights } from "../../services/amoRights";
@@ -185,7 +186,7 @@ defineAction({
   command: { pattern: /\/admins$/, usage: "/admins", description: "barcha administratorlarni ko'rish" },
   async run(ctx) {
     const admins = await prisma.botAdmin.findMany({ orderBy: { createdAt: "asc" } });
-    const lines = [`👑 Superadmin: ${process.env.ADMIN_TELEGRAM_ID}`];
+    const lines = [`Superadmin: ${ownerIds().join(", ")}`];
 
     if (admins.length) {
       lines.push(

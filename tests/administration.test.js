@@ -126,3 +126,18 @@ test("a log that cannot be written does not undo the change", async (t) => {
   assert.equal(db.managers.get(1).role, "ROP");
   assert.equal(errors.mock.callCount(), 1);
 });
+
+test("there may be several chief administrators, and only from the settings", () => {
+  const { ownerIds } = require("../dist/config/owners");
+  assert.deepEqual(ownerIds({}), []);
+  assert.deepEqual(ownerIds({ ADMIN_TELEGRAM_ID: " 111 " }), ["111"]);
+  assert.deepEqual(ownerIds({ ADMIN_TELEGRAM_ID: "111", SUPERADMIN_TELEGRAM_IDS: "222, 333,111,@name,, " }), ["111", "222", "333"]);
+  const { isSuperadmin } = require("../dist/services/administration");
+  const before = process.env.SUPERADMIN_TELEGRAM_IDS;
+  process.env.SUPERADMIN_TELEGRAM_IDS = "222";
+  try {
+    assert.deepEqual([isSuperadmin("222"), isSuperadmin("22"), isSuperadmin("")], [true, false, false]);
+  } finally {
+    if (before === undefined) delete process.env.SUPERADMIN_TELEGRAM_IDS; else process.env.SUPERADMIN_TELEGRAM_IDS = before;
+  }
+});

@@ -1,4 +1,5 @@
 import { prisma } from "../config/database";
+import { isOwner } from "../config/owners";
 
 /**
  * Who a Telegram account is, for the purpose of bot permissions.
@@ -24,7 +25,7 @@ export type LinkedManager = NonNullable<Awaited<ReturnType<typeof findLinkedMana
 
 export interface Access {
   telegramUserId: string;
-  /** `ADMIN_TELEGRAM_ID` or a `BotAdmin` row. Independent of any manager link. */
+  /** A chief administrator (config/owners.ts) or a `BotAdmin` row. Independent of any manager link. */
   isAdmin: boolean;
   /** Linked manager, active or not; null when the account is not linked. */
   manager: LinkedManager | null;
@@ -37,7 +38,7 @@ export interface Access {
 }
 
 export async function isBotAdmin(telegramUserId: string): Promise<boolean> {
-  if (telegramUserId === process.env.ADMIN_TELEGRAM_ID) return true;
+  if (isOwner(telegramUserId)) return true;
   return (await prisma.botAdmin.findUnique({ where: { telegramUserId } })) !== null;
 }
 

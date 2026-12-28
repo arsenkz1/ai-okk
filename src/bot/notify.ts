@@ -1,3 +1,4 @@
+import { ownerIds } from "../config/owners";
 import TelegramBot from "node-telegram-bot-api";
 import { prisma } from "../config/database";
 import { installSafeTelegramSender } from "./safeTelegram";
@@ -37,8 +38,7 @@ export function resolvePrimaryAdminIds(
 }
 
 async function allAdminIds(): Promise<string[]> {
-  const ids: string[] = [];
-  if (process.env.ADMIN_TELEGRAM_ID) ids.push(process.env.ADMIN_TELEGRAM_ID);
+  const ids = ownerIds();
   const dbAdmins = await prisma.botAdmin.findMany({ select: { telegramUserId: true } });
   for (const admin of dbAdmins) {
     if (!ids.includes(admin.telegramUserId)) ids.push(admin.telegramUserId);

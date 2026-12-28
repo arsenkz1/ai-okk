@@ -43,6 +43,7 @@ interface AdminRow {
 
 export interface PeopleData {
   can: { manage: boolean; rates: boolean; reports: boolean };
+  you: string;
   people: PersonRow[];
   teams: TeamRow[];
   admins: AdminRow[];
@@ -237,8 +238,15 @@ function TeamItem({ team, people, onChanged }: { team: TeamRow; people: PersonRo
 // --- Administrators ---
 
 function Admins({ data, onChanged }: { data: PeopleData; onChanged: () => Promise<void> }) {
+  const isOwner = useOwner();
   return (
     <>
+      {!isOwner && (
+        <div className="card notice">
+          <p>Siz oddiy administratorsiz. Telegram ID raqamingiz: <strong>{data.you}</strong></p>
+          <p className="muted small">Xodim qo'shish, ma'lumotlarni tahrirlash va «Davomat jadvali» bo'limi faqat bosh administratorda ochiladi. Buning uchun shu raqamni Railway sozlamalarida SUPERADMIN_TELEGRAM_IDS ga yozing.</p>
+        </div>
+      )}
       <ul className="card list">
         {data.admins.map((admin) => <AdminItem key={admin.telegramUserId} admin={admin} onChanged={onChanged} />)}
       </ul>

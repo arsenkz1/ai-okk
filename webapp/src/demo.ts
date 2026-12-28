@@ -240,6 +240,7 @@ function demoSalary(path: string, state: string, isAdmin: boolean): Promise<unkn
 let demoOn = true;
 
 const demoPeople = (isAdmin: boolean) => ({
+  you: "100000002",
   can: { manage: isAdmin, rates: true, reports: isAdmin },
   people: people.filter((person) => isAdmin || person.teamId === 1).map(({ id, name, teamId }) => ({
     id, name, teamId: id === 7 ? null : teamId, role: id === 2 ? "TEAMLEAD" : id === 4 ? "ROP" : "MANAGER",
@@ -323,11 +324,12 @@ function demoCoach(path: string, isAdmin: boolean, body: unknown): Promise<unkno
 }
 
 export function demoRequest(state: string, path: string, body?: unknown): Promise<unknown> {
-  const known = ["manager", "teamlead", "admin", "new_office", "fresh", "partial", "slow", "failed", "empty"].includes(state);
+  const known = ["manager", "teamlead", "admin", "plain_admin", "new_office", "fresh", "partial", "slow", "failed", "empty"].includes(state);
   if (state === "loading") return never;
   if (!known) return Promise.reject(new ApiError(state as ErrorCode));
 
-  const isAdmin = state === "admin" || state === "new_office";
+  const isAdmin = state === "admin" || state === "plain_admin" || state === "new_office";
+  if (path === "/me" && state === "plain_admin") return Promise.resolve({ ...admin, owner: false });
   if (path === "/me") return Promise.resolve(state === "empty" ? { ...manager, screens: [], sections: [] } : isAdmin ? admin : state === "teamlead" ? teamlead : manager);
   if (path === "/actions") return Promise.resolve({ ok: true });
   if (state === "slow") return never;

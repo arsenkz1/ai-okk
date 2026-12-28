@@ -1,4 +1,5 @@
 import { prisma } from "../config/database";
+import { isOwner } from "../config/owners";
 import { namesByTelegramId, recordChange, type Actor } from "./adminChanges";
 import { formatManagerDisplayName } from "./managerDisplayName";
 import { formatPlanMonth, setManagerPlan, type PlanMonth } from "./salesPlan";
@@ -270,7 +271,7 @@ export async function changePlan(
 
 // --- Administrators ---
 
-export const isSuperadmin = (telegramUserId: string): boolean => telegramUserId === process.env.ADMIN_TELEGRAM_ID;
+export const isSuperadmin = isOwner;
 
 const accountName = async (telegramUserId: string, db: AdministrationDatabase): Promise<string> => (
   (await namesByTelegramId([telegramUserId], db)).get(telegramUserId) ?? `ID ${telegramUserId}`

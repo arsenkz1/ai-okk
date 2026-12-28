@@ -1,4 +1,5 @@
 import { prisma } from "../config/database";
+import { ownerIds } from "../config/owners";
 import { hasRole, type Access } from "../bot/access";
 import { namesByTelegramId } from "../services/adminChanges";
 import type { ManagerRole } from "../services/administration";
@@ -46,13 +47,15 @@ export interface AppTeam {
 export interface AppAdmin {
   telegramUserId: string;
   name: string | null;
-  /** Null for the owner, who comes from the environment and cannot be removed. */
+  /** Null for an owner, who comes from the environment and cannot be removed. */
   addedBy: string | null;
   owner: boolean;
 }
 
 export interface AppPeople {
   can: PeopleRights;
+  /** The reader's own Telegram id: what to put into the settings to become a chief administrator. */
+  you: string;
   people: AppPerson[];
   teams: AppTeam[];
   /** Empty unless `can.manage`. */
@@ -82,6 +85,7 @@ export async function loadPeople(access: Access): Promise<AppPeople> {
   ]);
   return {
     can,
+    you: access.telegramUserId,
     people: managers.map((manager) => ({
       id: manager.id,
       name: formatManagerDisplayName(manager.name),
@@ -101,12 +105,12 @@ export async function loadPeople(access: Access): Promise<AppPeople> {
 }
 
 async function loadAdmins(): Promise<AppAdmin[]> {
-  const owner = process.env.ADMIN_TELEGRAM_ID;
-  const added = (await prisma.botAdmin.findMany({ orderBy: { createdAt: "asc" } })).filter((admin) => admin.telegramUserId !== owner);
-  const ids = [...(owner ? [owner] : []), ...added.flatMap((admin) => [admin.telegramUserId, admin.addedBy ?? []].flat())];
+  const owners = ownerIds();
+  const added = (await prisma.botAdmin.findMany({ orderBy: { createdAt: "asc" } })).filter((admin) => !owners.includes(admin.telegramUserId));
+  const ids = [...owners, ...added.flatMap((admin) => [admin.telegramUserId, admin.addedBy ?? []].flat())];
   const names = await namesByTelegramId(ids);
   return [
-    ...(owner ? [{ telegramUserId: owner, name: names.get(owner) ?? null, addedBy: null, owner: true }] : []),
+    ...owners.map((telegramUserId) => ({ telegramUserId, name: names.get(telegramUserId) ?? null, addedBy: null, owner: true })),
     ...added.map(({ telegramUserId, addedBy }) => ({
       telegramUserId, name: names.get(telegramUserId) ?? null, addedBy: addedBy && (names.get(addedBy) ?? `ID ${addedBy}`), owner: false,
     })),
